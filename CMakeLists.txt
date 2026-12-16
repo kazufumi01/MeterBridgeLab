@@ -4,7 +4,7 @@ if(APPLE AND NOT CMAKE_OSX_ARCHITECTURES)
   set(CMAKE_OSX_ARCHITECTURES "arm64;x86_64" CACHE STRING "")
 endif()
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
-project(MeterBridge VERSION 1.0.0)
+project(MeterBridge VERSION 1.1.1)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
@@ -35,10 +35,11 @@ endif()
 juce_add_plugin(MeterBridge
   COMPANY_NAME "JPK"
   PLUGIN_MANUFACTURER_CODE Jpkl
-  PLUGIN_CODE Mtb1
+  PLUGIN_CODE Ms10
   FORMATS ${MB_FORMATS}
-  PRODUCT_NAME "Meter Bridge Lab"
-  BUNDLE_ID com.jpk.meterbridge
+  PRODUCT_NAME "MSN010 Gain and Meter"
+  PLUGIN_NAME "MSN010 Gain&Meter"
+  BUNDLE_ID com.jpk.msn010
   IS_SYNTH FALSE
   NEEDS_MIDI_INPUT FALSE
   NEEDS_MIDI_OUTPUT FALSE
@@ -47,10 +48,12 @@ juce_add_plugin(MeterBridge
   COPY_PLUGIN_AFTER_BUILD ${MB_COPY})
 
 target_sources(MeterBridge PRIVATE Source/PluginProcessor.cpp Source/PluginEditor.cpp)
+# jpk-lab-core (shared code, synced by jpk-lab-core/tools/vendor.sh; do not edit the copy)
+target_include_directories(MeterBridge PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/jpk-lab-core/src)
 if(MSVC)
   target_compile_options(MeterBridge PRIVATE /utf-8 /bigobj)
 endif()
 target_compile_definitions(MeterBridge PUBLIC
   JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0 JUCE_DISPLAY_SPLASH_SCREEN=0)
-target_link_libraries(MeterBridge PRIVATE juce::juce_audio_utils juce::juce_dsp
+target_link_libraries(MeterBridge PRIVATE juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
   PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_lto_flags juce::juce_recommended_warning_flags)

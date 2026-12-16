@@ -1,87 +1,98 @@
 #pragma once
-#include <juce_gui_basics/juce_gui_basics.h>
+// Mix Study Note 010 Gain & Meter — UI in the Mix Study Note layout (same colours, panels and placement as 020 / 025 / 065):
+//   header / left: mission card + source + meter setup / centre: meter bridge + tools / right: meters + result (330 px).
+#include <juce_audio_utils/juce_audio_utils.h>
 #include "PluginProcessor.h"
 #include "ScalingEditor.h"
-#include "Experiments.h"
 
-namespace mtheme
+namespace ui
 {
-const juce::Colour bg     (0xff17181a);
-const juce::Colour header (0xff1e1f22);
-const juce::Colour panel  (0xff1f2023);
-const juce::Colour well   (0xff121315);
-const juce::Colour line   (0xff2e3035);
-const juce::Colour text   (0xffe6e2d8);
-const juce::Colour muted  (0xff8e9097);
-const juce::Colour faint  (0xff63666d);
-const juce::Colour accent (0xffe8a33a);
-const juce::Colour onAcc  (0xff1c1305);
-const juce::Colour red    (0xffef7a6e);
-const juce::Colour green  (0xff8fc779);
-const juce::Colour cream  (0xffefe4c8);
-const juce::Colour ink    (0xff2b2621);
+const juce::Colour kBg      (0xff15171b);
+const juce::Colour kPanel   (0xff1d2026);
+const juce::Colour kLine    (0xff2c3038);
+const juce::Colour kText    (0xffe6e8ec);
+const juce::Colour kMuted   (0xff8b919c);
+const juce::Colour kAccent  (0xff5fd1c4);   // yours
+const juce::Colour kDirty   (0xffe5785a);   // problem
+const juce::Colour kClean   (0xff9aa3b5);   // reference / target
+const juce::Colour kWarn    (0xff6fa0ff);
+const juce::Colour kPass    (0xff7bd88f);
+const juce::Colour kGold    (0xffe8c15a);
+const juce::Colour kHint    (0xff9fd8ff);
+const juce::Colour kWell    (0xff121418);
+const juce::Colour kRed     (0xffef7a6e);
+const juce::Colour kCream   (0xffefe4c8);
+const juce::Colour kInk     (0xff2b2621);
 
-inline juce::Font ui (float s, bool b = false)
-{
-   #if JUCE_MAC
-    return juce::Font (juce::FontOptions ("Hiragino Sans", s, b ? juce::Font::bold : juce::Font::plain));
-   #else
-    return juce::Font (juce::FontOptions (s, b ? juce::Font::bold : juce::Font::plain));
-   #endif
-}
-inline juce::Font mono (float s, bool b = false)
+constexpr float kTextScale = 1.20f;
+constexpr int kBrandW = 330;
+inline juce::Font uiFont (float s, bool bold = false)
 {
    #if JUCE_MAC
-    return juce::Font (juce::FontOptions ("Menlo", s, b ? juce::Font::bold : juce::Font::plain));
+    return juce::Font (juce::FontOptions ("Hiragino Sans", s * kTextScale, bold ? juce::Font::bold : juce::Font::plain));
    #else
-    return juce::Font (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(), s, b ? juce::Font::bold : juce::Font::plain));
+    return juce::Font (juce::FontOptions (s * kTextScale, bold ? juce::Font::bold : juce::Font::plain));
    #endif
 }
+inline juce::Font monoFont (float s, bool bold = false)
+{
+   #if JUCE_MAC
+    return juce::Font (juce::FontOptions ("Menlo", s, bold ? juce::Font::bold : juce::Font::plain));
+   #else
+    return juce::Font (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(), s, bold ? juce::Font::bold : juce::Font::plain));
+   #endif
+}
+}
 
-class LookAndFeel : public juce::LookAndFeel_V4
+class LabLookAndFeel final : public juce::LookAndFeel_V4
 {
 public:
-    LookAndFeel()
-    {
-        setColour (juce::TextButton::buttonColourId, panel);
-        setColour (juce::TextButton::buttonOnColourId, accent);
-        setColour (juce::TextButton::textColourOffId, text);
-        setColour (juce::TextButton::textColourOnId, onAcc);
-        setColour (juce::ComboBox::outlineColourId, line);
-    }
-    void drawButtonBackground (juce::Graphics& g, juce::Button& b, const juce::Colour&, bool over, bool down) override
-    {
-        auto r = b.getLocalBounds().toFloat().reduced (0.5f);
-        const bool on = b.getToggleState();
-        auto col = b.findColour (on ? juce::TextButton::buttonOnColourId : juce::TextButton::buttonColourId);
-        if (! on && (over || down)) col = col.brighter (0.12f);
-        g.setColour (col); g.fillRoundedRectangle (r, 4.0f);
-        if (! on) { g.setColour (line); g.drawRoundedRectangle (r, 4.0f, 1.0f); }
-    }
-    juce::Font getTextButtonFont (juce::TextButton&, int h) override { return ui (juce::jmin (12.0f, h * 0.5f)); }
+    LabLookAndFeel();
+    void drawRotarySlider (juce::Graphics&, int, int, int, int, float, float, float, juce::Slider&) override;
+    void drawButtonBackground (juce::Graphics&, juce::Button&, const juce::Colour&, bool, bool) override;
+    void drawComboBox (juce::Graphics&, int, int, bool, int, int, int, int, juce::ComboBox&) override;
+    void drawToggleButton (juce::Graphics&, juce::ToggleButton&, bool, bool) override;
+    juce::Font getTextButtonFont (juce::TextButton&, int) override { return ui::uiFont (11.0f, true); }
+    juce::Font getComboBoxFont (juce::ComboBox&) override { return ui::uiFont (11.0f); }
+    juce::Font getPopupMenuFont() override { return ui::uiFont (11.5f); }
+    juce::Label* createSliderTextBox (juce::Slider&) override;
 };
-}
 
 class MeterBridgeView : public juce::Component, private juce::Timer
 {
 public:
-    ZoomButton zoom;
     explicit MeterBridgeView (MeterBridgeProcessor&);
     ~MeterBridgeView() override;
     void paint (juce::Graphics&) override;
     void resized() override;
+    void tickForSnapshot() { proc.pumpForSnapshot(); timerCallback(); }
+
+    ZoomButton zoom;
+    std::function<void (int, int)> onBaseSizeChanged;
+    static constexpr int kW = 1400, kH = 800;
 
 private:
     void timerCallback() override;
     void refreshTexts();
-    bool ja() const { return proc.uiState.getProperty ("lang", "ja").toString() == "ja"; }
+    void refreshMissionBox();
+    void refreshSampleList();
+    bool ja() const { return proc.isJapanese(); }
     juce::String tr (const char* j, const char* e) const { return juce::String::fromUTF8 (ja() ? j : e); }
-    bool learn() const { return (bool) proc.uiState.getProperty ("learn", true); }
-    int expIndex() const { return juce::jlimit (0, (int) experiments().size() - 1, (int) proc.uiState.getProperty ("exp", 0)); }
+    const ms10::Mission& mission() const { return proc.isMyMix() ? ms10::myMixDisplay() : ms10::missionAt (proc.getMission()); }   // My Mix shows the free display set
     float param (const char* id) const { return proc.apvts.getRawParameterValue (id)->load(); }
     void setParam (const char* id, float v) { if (auto* p = proc.apvts.getParameter (id)) { p->beginChangeGesture(); p->setValueNotifyingHost (p->convertTo0to1 (v)); p->endChangeGesture(); } }
     bool badgeActive (int n) const;
+    void judge();
 
+    void paintHeader (juce::Graphics&);
+    void paintCard (juce::Graphics&, juce::Rectangle<int>);
+    void paintTools (juce::Graphics&, juce::Rectangle<int>);
+    void paintMeters (juce::Graphics&, juce::Rectangle<int>);
+    void paintResult (juce::Graphics&, juce::Rectangle<int>);
+    void paintMyMixCard (juce::Graphics&, juce::Rectangle<int>);
+    void paintGuide (juce::Graphics&, juce::Rectangle<int>);
+    void applyMode();
+    // meter bridge
     void drawPanel (juce::Graphics&, juce::Rectangle<int>, const juce::String& title, int badge) const;
     void drawBadge (juce::Graphics&, juce::Point<float> c, int n, bool active) const;
     void drawVU (juce::Graphics&, juce::Rectangle<int>, double value, const juce::String& ch) const;
@@ -89,19 +100,39 @@ private:
     void drawStats (juce::Graphics&, juce::Rectangle<int>) const;
     void drawHistory (juce::Graphics&, juce::Rectangle<int>) const;
     void drawBars (juce::Graphics&, juce::Rectangle<int>) const;
-    void drawCard (juce::Graphics&, juce::Rectangle<int>) const;
-    juce::String nowText() const;
+    juce::StringArray nowLines() const;
+    juce::String criteriaText() const;
+    juce::String coachText (const jpk::lab::ScoreResult&) const;
+    juce::String gainText (float db) const;
+    const jpk::lab::ScoreResult& shownScore() const { return proc.isLiveScore() ? score : proc.judged; }
 
     MeterBridgeProcessor& proc;
-    mtheme::LookAndFeel lnf;
+    LabLookAndFeel lnf;
     Snapshot s;
-    // display ballistics for the fast bars: hold 1.5 s, then fall 12 dB/s
     double dPeak[2] { -200, -200 }, dTP[2] { -200, -200 }, hPeak[2] { -200, -200 }, hTP[2] { -200, -200 };
     double tPeak[2] { 0, 0 }, tTP[2] { 0, 0 };
-    bool showAnswer = false;
 
-    juce::TextButton ref18, ref14, ref20, targetBtn, resetBtn, learnBtn, langBtn;
-    juce::TextButton playBtn, dawBtn, prevBtn, nextBtn, answerBtn;
+    juce::ComboBox missionBox, levelBox, sourceBox, sampleBox;
+    juce::TextButton prevBtn, retryBtn, newBtn, nextBtn, revealBtn, langBtn, hintBtn, playBtn, judgeBtn, resetBtn, targetBtn;
+    std::array<juce::TextButton, 3> refBtns;
+    std::array<juce::TextButton, 3> optBtns;
+    juce::ToggleButton liveBtn;
+    juce::TextButton modeMyBtn, modeLessonBtn, suggestBtn;   // header: My Mix | Lessons; apply the suggested gain
+    std::vector<jpk::lab::GuideItem> guide;
+    int lastMode = -1;
+    juce::Slider gain;
+    juce::Label gainL;
+    juce::Array<juce::File> sampleFiles;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> aGain;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> aSource;
+
+    juce::Rectangle<int> headerArea, cardArea, bridgeArea, toolsArea, meterArea, resultArea;
+    juce::Rectangle<int> rVU1, rVU2, rLoud, rStats, rHist, rBars;
+    jpk::lab::ScoreResult score;
+    ScoreMeter::Reading pre, post;
+    int lastMission = -1, sampleTick = 0;
+    uint32_t lastSeed = 0;
+    float lastGain = 0.0f;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (MeterBridgeView)
 };
@@ -109,5 +140,5 @@ private:
 class MeterBridgeEditor : public ScalingEditor<MeterBridgeView, MeterBridgeProcessor>
 {
 public:
-    explicit MeterBridgeEditor (MeterBridgeProcessor& p) : ScalingEditor (p, 1100, 640, "meterbridge.zoom") {}
+    explicit MeterBridgeEditor (MeterBridgeProcessor& p) : ScalingEditor (p, MeterBridgeView::kW, MeterBridgeView::kH, "MSN010") {}
 };

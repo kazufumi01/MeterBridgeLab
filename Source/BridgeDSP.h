@@ -8,7 +8,7 @@
 // =============================================================================
 //  Meter building blocks (same constants as the web Meter Lab)
 // =============================================================================
-namespace meter
+namespace bridge
 {
 constexpr double kPi = 3.14159265358979323846;
 

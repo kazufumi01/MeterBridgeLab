@@ -2,60 +2,60 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 
 // =============================================================================
-//  Whole-window zoom. The view is laid out once at its design size and drawn
-//  through a scale transform, so every part grows together and stays sharp
-//  (it is vector drawing, re-rendered at the new size, not a bitmap stretch).
-//  Zoom comes from the window corner or the % menu in the header; it is saved
-//  with the session and remembered as the default for new instances.
+//  Whole-window vector zoom + dynamic base width for collapsible right drawer
 // =============================================================================
 struct ZoomPrefs
 {
     static juce::PropertiesFile& file()
     {
-        static juce::PropertiesFile f ([] { juce::PropertiesFile::Options o;
-                                            o.applicationName = "JPK Anatomy Plugins"; o.filenameSuffix = ".settings";
-                                            o.osxLibrarySubFolder = "Application Support"; o.folderName = "JPK";
-                                            return o; }());
+        static juce::PropertiesFile f ([] {
+            juce::PropertiesFile::Options o;
+            o.applicationName = "JPK Anatomy Plugins";
+            o.filenameSuffix = ".settings";
+            o.osxLibrarySubFolder = "Application Support";
+            o.folderName = "JPK";
+            return o;
+        }());
         return f;
     }
     static float load (const juce::String& key) { return (float) file().getDoubleValue (key, 1.0); }
     static void save (const juce::String& key, float z) { file().setValue (key, (double) z); file().saveIfNeeded(); }
 };
 
-inline const juce::Array<float>& zoomSteps() { static const juce::Array<float> z { 0.75f, 0.9f, 1.0f, 1.1f, 1.25f, 1.5f, 1.75f, 2.0f }; return z; }
+inline const juce::Array<float>& zoomSteps()
+{
+    static const juce::Array<float> z { 0.75f, 0.9f, 1.0f, 1.1f, 1.25f, 1.5f, 1.75f, 2.0f };
+    return z;
+}
 
-// A small "100%" button for the header
 class ZoomButton : public juce::TextButton
 {
 public:
     std::function<float()> get;
     std::function<void (float)> set;
-    // optional skins (EQ Anatomy Lab): names, current index and setter
-    juce::StringArray skinNames; std::function<int()> getSkin; std::function<void (int)> setSkin;
-    ZoomButton() { onClick = [this] { showMenu(); }; setTooltip ("Window size and look"); }
+    ZoomButton()
+    {
+        setWantsKeyboardFocus (false);
+        onClick = [this] { showMenu(); };
+        setTooltip ("Window size / 表示倍率");
+    }
     void refresh() { if (get) setButtonText (juce::String (juce::roundToInt (get() * 100.0f)) + "%"); }
 private:
     void showMenu()
     {
-        juce::PopupMenu m; const float now = get ? get() : 1.0f;
-        const bool skins = setSkin && skinNames.size() > 0;
-        if (skins) m.addSectionHeader ("Size");
+        juce::PopupMenu m;
+        const float now = get ? get() : 1.0f;
         for (int i = 0; i < zoomSteps().size(); ++i)
         {
             const float z = zoomSteps()[i];
             m.addItem (i + 1, juce::String (juce::roundToInt (z * 100.0f)) + "%", true, std::abs (z - now) < 0.01f);
         }
-        if (skins)
-        {
-            m.addSectionHeader ("Look");
-            const int cur = getSkin ? getSkin() : 0;
-            for (int i = 0; i < skinNames.size(); ++i) m.addItem (100 + i, skinNames[i], true, i == cur);
-        }
+        juce::Component::SafePointer<ZoomButton> sp (this);
         m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this),
-                         [this] (int r)
+                         [sp] (int r)
                          {
-                             if (r >= 100 && setSkin) setSkin (r - 100);
-                             else if (r > 0 && r <= zoomSteps().size() && set) set (zoomSteps()[r - 1]);
+                             if (sp != nullptr && r > 0 && r <= zoomSteps().size() && sp->set)
+                                 sp->set (zoomSteps()[r - 1]);
                          });
     }
 };
@@ -71,32 +71,61 @@ public:
         view.setBounds (0, 0, w, h);
         view.zoom.get = [this] { return zoom; };
         view.zoom.set = [this] (float z) { setZoom (z); };
+        view.onBaseSizeChanged = [this] (int nw, int nh) { setBaseSize (nw, nh); };
 
         float z = proc.uiState.hasProperty ("zoom") ? (float) proc.uiState.getProperty ("zoom") : ZoomPrefs::load (key);
         z = juce::jlimit (0.5f, 2.5f, z);
         setResizable (true, true);
-        setResizeLimits (juce::roundToInt (w * 0.5f), juce::roundToInt (h * 0.5f), juce::roundToInt (w * 2.5f), juce::roundToInt (h * 2.5f));
-        if (auto* c = getConstrainer()) c->setFixedAspectRatio ((double) w / (double) h);
+        applyLimits();
         setZoom (z);
+    }
+
+    void setBaseSize (int nw, int nh)
+    {
+        if (baseW == nw && baseH == nh) return;
+        const float keepZoom = zoom;
+        baseW = nw;
+        baseH = nh;
+        changingLayout = true;
+        view.setBounds (0, 0, baseW, baseH);
+        applyLimits();
+        setSize (juce::roundToInt (baseW * keepZoom), juce::roundToInt (baseH * keepZoom));
+        changingLayout = false;
+        resized();
     }
 
     void setZoom (float z)
     {
         z = juce::jlimit (0.5f, 2.5f, z);
+        zoom = z;
         setSize (juce::roundToInt (baseW * z), juce::roundToInt (baseH * z));
     }
 
     void resized() override
     {
-        zoom = (float) getWidth() / (float) baseW;
+        if (! changingLayout)
+            zoom = juce::jlimit (0.5f, 2.5f, (float) getWidth() / (float) baseW);
         view.setTransform (juce::AffineTransform::scale (zoom));
         proc.uiState.setProperty ("zoom", zoom, nullptr);
         ZoomPrefs::save (key, zoom);
         view.zoom.refresh();
     }
 
+    View& getView() { return view; }
+
 private:
+    void applyLimits()
+    {
+        setResizeLimits (juce::roundToInt (baseW * 0.5f), juce::roundToInt (baseH * 0.5f),
+                         juce::roundToInt (baseW * 2.5f), juce::roundToInt (baseH * 2.5f));
+        if (auto* c = getConstrainer())
+            c->setFixedAspectRatio ((double) baseW / (double) baseH);
+    }
+
     Proc& proc;
     View view;
-    int baseW, baseH; juce::String key; float zoom = 1.0f;
+    int baseW, baseH;
+    juce::String key;
+    float zoom = 1.0f;
+    bool changingLayout = false;
 };

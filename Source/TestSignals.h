@@ -1,6 +1,6 @@
 #pragma once
 #include <juce_audio_basics/juce_audio_basics.h>
-#include "MeterDSP.h"
+#include "BridgeDSP.h"
 
 // =============================================================================
 //  Test signals for the experiments
@@ -43,7 +43,7 @@ public:
                     {
                         // 1 ms raised-cosine edges so the bursts do not click
                         const double e = std::min ({ 1.0, local / 0.001, (lens[k] - local) / 0.001 });
-                        l = r = (float) (a18 * std::sin (phase) * (0.5 - 0.5 * std::cos (meter::kPi * std::max (0.0, e))));
+                        l = r = (float) (a18 * std::sin (phase) * (0.5 - 0.5 * std::cos (bridge::kPi * std::max (0.0, e))));
                     }
                     break;
                 }
@@ -52,12 +52,12 @@ public:
                 case ISP:
                 {
                     const double A = std::pow (10.0, -1.0 / 20.0) * std::sqrt (2.0);
-                    l = r = (float) (A * std::sin (meter::kPi / 2.0 * (double) (n % 4) + meter::kPi / 4.0));
+                    l = r = (float) (A * std::sin (bridge::kPi / 2.0 * (double) (n % 4) + bridge::kPi / 4.0));
                     break;
                 }
                 default: break;
             }
-            phase += 2.0 * meter::kPi * 1000.0 / fs; if (phase > 2.0 * meter::kPi) phase -= 2.0 * meter::kPi;
+            phase += 2.0 * bridge::kPi * 1000.0 / fs; if (phase > 2.0 * bridge::kPi) phase -= 2.0 * bridge::kPi;
             ++n; ++pos;
             if (C > 0) b.setSample (0, i, l);
             if (C > 1) b.setSample (1, i, r);
@@ -124,7 +124,7 @@ private:
                 for (int i = 0; i < (int) (0.45 * fs); ++i)
                 {
                     const double t = i / fs, f = 45.0 + 85.0 * std::exp (-t / 0.035);
-                    ph += 2 * meter::kPi * f / fs;
+                    ph += 2 * bridge::kPi * f / fs;
                     const float v = (float) (0.95 * std::sin (ph) * std::exp (-t / 0.16) * std::min (1.0, t / 0.0015));
                     add (s0 + i, 0, v); add (s0 + i, 1, v);
                 }
@@ -136,7 +136,7 @@ private:
                 for (int i = 0; i < (int) (0.25 * fs); ++i)
                 {
                     const double t = i / fs; const double nz = rnd.nextDouble() * 2 - 1; lp += 0.5 * (nz - lp);
-                    const float v = (float) ((0.42 * (nz - lp) * std::exp (-t / 0.06)) + 0.35 * std::sin (2 * meter::kPi * 190 * t) * std::exp (-t / 0.03));
+                    const float v = (float) ((0.42 * (nz - lp) * std::exp (-t / 0.06)) + 0.35 * std::sin (2 * bridge::kPi * 190 * t) * std::exp (-t / 0.03));
                     add (s0 + i, 0, v * 0.95f); add (s0 + i, 1, v);
                 }
             }
@@ -162,7 +162,7 @@ private:
                 for (int i = 0; i < dur; ++i)
                 {
                     const double t = i / fs, env = std::min (1.0, t / 0.004) * std::exp (-t / 0.5) * std::min (1.0, (dur - i) / (0.01 * fs));
-                    const float v = (float) (0.42 * env * (std::sin (2 * meter::kPi * f * t) + 0.3 * std::sin (4 * meter::kPi * f * t)));
+                    const float v = (float) (0.42 * env * (std::sin (2 * bridge::kPi * f * t) + 0.3 * std::sin (4 * bridge::kPi * f * t)));
                     add (s0 + i, 0, v); add (s0 + i, 1, v);
                 }
             }
@@ -176,8 +176,8 @@ private:
                         for (int h = 1; h <= 4; ++h)
                         {
                             const double f = chords[bar][k];
-                            l += std::sin (2 * meter::kPi * f * h * 1.0015 * t) / (h * h);
-                            r += std::sin (2 * meter::kPi * f * h * 0.9985 * t) / (h * h);
+                            l += std::sin (2 * bridge::kPi * f * h * 1.0015 * t) / (h * h);
+                            r += std::sin (2 * bridge::kPi * f * h * 0.9985 * t) / (h * h);
                         }
                     add (s0 + i, 0, (float) (0.035 * env * l)); add (s0 + i, 1, (float) (0.035 * env * r));
                 }
