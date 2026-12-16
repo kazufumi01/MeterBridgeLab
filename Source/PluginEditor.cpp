@@ -889,8 +889,9 @@ void MeterBridgeView::drawVU (juce::Graphics& g, juce::Rectangle<int> r, double 
     auto face = r.reduced (10).toFloat();
     g.setColour (kCream); g.fillRoundedRectangle (face, 4.0f);
 
-    const float R = std::min (face.getWidth() * 0.45f / std::sin (0.83f), face.getHeight() - 44.0f), R2 = R - 18;
-    const juce::Point<float> pivot (face.getCentreX(), face.getY() + 26 + R);
+    // Landscape face (about 1.7:1, like a real VU window): the arc fills the width and the pivot sits below the face (hidden by the clip).
+    const float R = (face.getWidth() * 0.5f - 14.0f) / std::sin (0.83f), R2 = R - 18;
+    const juce::Point<float> pivot (face.getCentreX(), face.getY() + 16 + R);
     auto angOf = [] (double pct) { return (float) juce::jmap (juce::jlimit (0.0, 145.0, pct), 0.0, 141.25, -0.83, 0.83); };
     auto pct = [] (double db) { return 100.0 * std::pow (10.0, db / 20.0); };
     auto pt = [&] (float a, float rad) { return juce::Point<float> (pivot.x + rad * std::sin (a), pivot.y - rad * std::cos (a)); };
@@ -920,7 +921,6 @@ void MeterBridgeView::drawVU (juce::Graphics& g, juce::Rectangle<int> r, double 
         g.reduceClipRegion (face.toNearestInt());
         const float a = angOf (100.0 * v);
         g.setColour (juce::Colour (0xff1b1b1b)); g.drawLine ({ pivot, pt (a, R + 2) }, 1.6f);
-        g.fillEllipse (pivot.x - 6, pivot.y - 6, 12, 12);
     }
     g.setColour (kInk.withAlpha (0.7f)); g.setFont (monoFont (10.0f));
     const double db = v > 1e-6 ? 20.0 * std::log10 (v) : -200;
@@ -1117,8 +1117,9 @@ void MeterBridgeView::resized()
     {
         auto b = bridgeArea;
         auto row1 = b.removeFromTop (196); b.removeFromTop (8);
-        rVU1 = row1.removeFromLeft (180); row1.removeFromLeft (8);
-        rVU2 = row1.removeFromLeft (180); row1.removeFromLeft (8);
+        // VU panels are landscape (face 194x114 = 1.7:1); the loudness panel keeps the full row height.
+        rVU1 = row1.removeFromLeft (214).removeFromTop (134); row1.removeFromLeft (8);
+        rVU2 = row1.removeFromLeft (214).removeFromTop (134); row1.removeFromLeft (8);
         rLoud = row1;
         auto row2 = b.removeFromTop (160); b.removeFromTop (8);
         rBars = row2.removeFromLeft (452); row2.removeFromLeft (8);

@@ -7,7 +7,7 @@ Practise reading meters (VU, peak, true peak, LUFS) and gain staging with Input 
 
 | 練習 / Lessons | 自分の曲 / My Mix |
 |---|---|
-| [![MSN010 Gain & Meter](docs/after_1.1.1_m31_gain_judged.png)](https://github.com/kazufumi01/MeterBridgeLab/releases/latest) | [![MSN010 My Mix](docs/after_1.1.1_mymix.png)](https://github.com/kazufumi01/MeterBridgeLab/releases/latest) |
+| [![MSN010 Gain & Meter](docs/after_1.1.2_m31_gain_judged.png)](https://github.com/kazufumi01/MeterBridgeLab/releases/latest) | [![MSN010 My Mix](docs/after_1.1.1_mymix.png)](https://github.com/kazufumi01/MeterBridgeLab/releases/latest) |
 | 3-1 VU 0 に合わせる（判定後）/ Gain to 0 VU, judged | 自分の曲のゲインとメーター / your own track |
 
 - **自分の曲 / My Mix**（DAW の既定）：自分のトラックに挿して Input Gain とメーターブリッジとして使えます。［ゲインを提案］で平均 VU を 0 VU に合わせる値を入れ、目安ランプ（点数なし）で行き過ぎを知らせます。
@@ -32,7 +32,7 @@ The Mix Study Note numbers follow the console signal flow, so opening them in or
 - 学習ノート / Study notes: https://kazufumi01.github.io/ （初級 1 ゲイン / Basic 1 Gain、メーターノート / Meter note）
 - 日本語での解説はブログで → [jpk.seesaa.net](https://jpk.seesaa.net/) / Japanese tutorials on my blog: [jpk.seesaa.net](https://jpk.seesaa.net/)
 
-© 2026 Johan Plus Kei. 無料で使えますが、無断の再配布・販売はできません（同梱の license.txt）。
+© 2026 Johan Plus Kei, Kazufumi Nishida. 無料で使えますが、無断の再配布・販売はできません（同梱の license.txt）。
 Free to use; please do not redistribute or sell (see license.txt). Uses JUCE and the VST3 SDK; VST is a trademark of Steinberg Media Technologies GmbH.
 
 ---
