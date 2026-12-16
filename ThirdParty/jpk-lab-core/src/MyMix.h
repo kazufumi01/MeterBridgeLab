@@ -69,12 +69,18 @@ struct MyMixSnapshot
 
     static bool has (const juce::ValueTree& ui) { return ui.hasProperty (kProp); }
 
-    static void save (juce::AudioProcessorValueTreeState& apvts, juce::ValueTree& ui, std::initializer_list<const char*> ids)
+    static void save (juce::AudioProcessorValueTreeState& apvts, juce::ValueTree& ui, const juce::StringArray& ids)
     {
         juce::StringArray parts;
-        for (auto* id : ids)
-            if (auto* p = apvts.getParameter (id)) parts.add (juce::String (id) + "=" + juce::String (p->getValue(), 6));
+        for (auto& id : ids)
+            if (auto* p = apvts.getParameter (id)) parts.add (id + "=" + juce::String (p->getValue(), 6));
         ui.setProperty (kProp, parts.joinIntoString (";"), nullptr);
+    }
+    static void save (juce::AudioProcessorValueTreeState& apvts, juce::ValueTree& ui, std::initializer_list<const char*> ids)
+    {
+        juce::StringArray a;
+        for (auto* id : ids) a.add (id);
+        save (apvts, ui, a);
     }
 
     /** Writes the saved values back and forgets the snapshot. Returns false when there was none. */

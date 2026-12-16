@@ -1,34 +1,37 @@
-; Meter Bridge Lab — Windows インストーラー（Inno Setup 6）
-; GitHub Actions から:  iscc /DMyAppVersion=1.0.0 /DArtDir=..\..\build\MeterBridge_artefacts\Release packaging\win\installer.iss
-; 出力: dist\MeterBridgeLab-<ver>-win64.exe （コード署名なし）
+﻿; Mix Study Note プラグイン共通の Windows インストーラー本体（Inno Setup 6）
+; 製品ごとの .iss（AppId・名前を定義）から #include で読む。単体ではコンパイルしない
+; 出力: dist\<BaseName>-<ver>-win64.exe （コード署名なし）
+; 前提: ワークフローが ..\..\build\win\license.txt（製品名入り）を作っておく
 
 #ifndef MyAppVersion
-  #define MyAppVersion "1.0.0"
+  #define MyAppVersion "0.0.0"
 #endif
 #ifndef ArtDir
-  #define ArtDir "..\..\build\MeterBridge_artefacts\Release"
+  #define ArtDir "..\..\build\" + Target + "_artefacts\Release"
 #endif
-#define MyAppName "Meter Bridge Lab"
 
 [Setup]
-AppId={{7C2A9B40-5E81-4D6F-A318-4D6574657242}
-AppName=Meter Bridge Lab
+AppId={#AppGuid}
+AppName={#MyAppName}
 AppVersion={#MyAppVersion}
+AppVerName={#MyAppName} {#MyAppVersion}
 AppPublisher=JPK (by Johan Plus Kei)
-AppPublisherURL=https://kazufumi01.github.io/
-DefaultDirName={autopf}\JPK\MeterBridgeLab
+AppPublisherURL=https://jpk.seesaa.net/
+AppSupportURL={#SupportURL}
+DefaultDirName={autopf}\JPK\{#MyAppName}
 DefaultGroupName=JPK
 DisableProgramGroupPage=yes
-LicenseFile=license-win.txt
+LicenseFile=..\..\build\win\license.txt
+InfoBeforeFile=notice-win.txt
 OutputDir=..\..\dist
-OutputBaseFilename=MeterBridgeLab-{#MyAppVersion}-win64
+OutputBaseFilename={#BaseName}-{#MyAppVersion}-win64
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 PrivilegesRequired=admin
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
-UninstallDisplayName=Meter Bridge Lab
+UninstallDisplayName={#MyAppName}
 
 [Languages]
 Name: "ja"; MessagesFile: "compiler:Languages\Japanese.isl"
@@ -47,8 +50,8 @@ Source: "{#ArtDir}\VST3\{#MyAppName}.vst3\*"; DestDir: "{commoncf64}\VST3\{#MyAp
 Source: "{#ArtDir}\Standalone\{#MyAppName}.exe"; DestDir: "{app}"; Components: standalone; Flags: ignoreversion
 
 [Icons]
-Name: "{group}\Meter Bridge Lab"; Filename: "{app}\{#MyAppName}.exe"; Components: standalone
-Name: "{group}\Uninstall Meter Bridge Lab"; Filename: "{uninstallexe}"
+Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppName}.exe"; Components: standalone
+Name: "{group}\Uninstall {#MyAppName}"; Filename: "{uninstallexe}"
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{commoncf64}\VST3\{#MyAppName}.vst3"
