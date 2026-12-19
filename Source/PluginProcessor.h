@@ -177,6 +177,11 @@ public:
 
     // transport for the built-in material (test signals / Demo / Sample): starts stopped; when stopped the DAW input passes
     bool isPlaying() const { return playing.load(); }
+    // AUTO: when the DAW starts playing, the built-in material stops and the source goes to the DAW input (TRACK).
+    // The host play state comes from AudioPlayHead::getPosition()->getIsPlaying(). Not verified in a DAW yet.
+    bool isAutoSource() const { return autoSrc.load(); }
+    void setAutoSource (bool a) { autoSrc = a; uiState.setProperty ("autoSrc", a, nullptr); }
+    bool isHostPlaying() const { return hostPlaying.load(); }
     void setPlaying (bool p) { if (p && ! playing.load()) restartSource = true; playing = p; }
     /** True when the mission's material comes from inside the plug-in (test signal, Demo or Sample). */
     bool internalSource() const;
@@ -210,6 +215,7 @@ private:
     jpk::SampleSource samples;
     ScoreMeter preMeter, postMeter;
     std::atomic<bool> playing { false }, restartSource { false }, scoreResetPending { false };
+    std::atomic<bool> autoSrc { true }, hostPlaying { false }, hostWasPlaying { false }, autoSwitchPending { false };
     float fade = 0.0f, curGain = 1.0f;
     juce::AudioBuffer<float> tmp;
 

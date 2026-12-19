@@ -235,6 +235,13 @@ void MeterBridgeProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
     for (int c = getTotalNumInputChannels(); c < getTotalNumOutputChannels(); ++c) buffer.clear (c, 0, N);
     if (buffer.getNumChannels() > 1 && C == 1) buffer.copyFrom (1, 0, buffer, 0, 0, N);   // mono in: play from both sides
 
+    {   // host transport (AUTO): the rising edge asks the message thread to switch to TRACK
+        bool hp = false;
+        if (auto* ph = getPlayHead()) if (auto pos = ph->getPosition()) hp = pos->getIsPlaying();
+        hostPlaying = hp;
+        if (hp && ! hostWasPlaying.load() && autoSrc.load()) autoSwitchPending = true;
+        hostWasPlaying = hp;
+    }
     const int v = challengeVersion.load();
     if (v != appliedVersion)
     {
@@ -337,6 +344,11 @@ void MeterBridgeProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
 
 void MeterBridgeProcessor::timerCallback()
 {
+    if (autoSwitchPending.exchange (false) && ! isMyMix() && ms10::missionAt (challenge.mission).kind != ms10::Kind::Quiz)
+    {
+        playing = false;
+        if (auto* p = apvts.getParameter (mid::source)) p->setValueNotifyingHost (0.0f);   // TRACK = the DAW input
+    }
     if (resetRequested.exchange (false))
     {
         loud.reset(); std::fill (histS.begin(), histS.end(), -200.0f); std::fill (histM.begin(), histM.end(), -200.0f);
@@ -399,6 +411,7 @@ void MeterBridgeProcessor::setStateInformation (const void* data, int size)
         modeA = (int) startMode; uiState.setProperty ("mode", (int) startMode, nullptr); playing = false;
         if (startMode == jpk::lab::Mode::MyMix) jpk::lab::MyMixSnapshot::restore (apvts, uiState);
         else if (! jpk::lab::MyMixSnapshot::has (uiState)) jpk::lab::MyMixSnapshot::save (apvts, uiState, kToolIds);
+        autoSrc = (bool) uiState.getProperty ("autoSrc", true);
         { const juce::SpinLock::ScopedLockType sl (challengeLock); audioChallenge = challenge; }
         ++challengeVersion;
     }

@@ -1,284 +1,160 @@
+// Copyright (c) Johan Plus Kei, Kazufumi Nishida
 #include "PluginEditor.h"
 
-using namespace ui;
+using namespace jpk::flat;
 
 namespace
 {
 juce::String u8 (const char* s) { return juce::String::fromUTF8 (s); }
-juce::String minus() { return juce::String::fromUTF8 ("\xe2\x88\x92"); }
+const juce::String kMinus = juce::String::fromUTF8 ("\xe2\x88\x92");
+const juce::String kDash = juce::String::fromUTF8 ("\xe2\x80\x94");
 juce::String num (double v, int d = 1, bool plus = false)
 {
-    if (v <= -150 || ! std::isfinite (v)) return juce::String::fromUTF8 ("\xe2\x80\x94");
+    if (v <= -150 || ! std::isfinite (v)) return kDash;
     const double r = std::round (v * std::pow (10, d)) / std::pow (10, d);
-    return (r < 0 ? minus() : (plus && r > 0 ? "+" : "")) + juce::String (std::abs (r), d);
+    return (r < 0 ? kMinus : (plus && r > 0 ? "+" : "")) + juce::String (std::abs (r), d);
 }
-
-void drawPanelSurface (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour fill = ui::kPanel, juce::Colour accent = ui::kAccent)
-{
-    if (r.isEmpty()) return;
-    g.setColour (fill); g.fillRoundedRectangle (r, 9.0f);
-    g.setColour (ui::kLine.brighter (0.12f)); g.drawRoundedRectangle (r.reduced (0.5f), 9.0f, 1.0f);
-    g.setColour (accent.withAlpha (0.85f));
-    g.fillRoundedRectangle (juce::Rectangle<float> (r.getX() + 1.0f, r.getY() + 10.0f, 3.0f, r.getHeight() - 20.0f), 1.5f);
-}
-
-void drawPill (juce::Graphics& g, juce::Rectangle<float> r, const juce::String& text, juce::Colour colour, const juce::Font& font)
-{
-    if (r.isEmpty()) return;
-    g.setColour (colour.withAlpha (0.14f)); g.fillRoundedRectangle (r, r.getHeight() * 0.5f);
-    g.setColour (colour.withAlpha (0.75f)); g.drawRoundedRectangle (r.reduced (0.5f), r.getHeight() * 0.5f, 1.0f);
-    g.setColour (colour); g.setFont (font);
-    g.drawFittedText (text, r.toNearestInt().reduced (8, 1), juce::Justification::centred, 1);
-}
-
-void drawEyebrow (juce::Graphics& g, juce::Rectangle<int> r, const juce::String& text)
-{
-    g.setColour (ui::kMuted); g.setFont (ui::uiFont (10.5f, true));
-    g.drawText (text.toUpperCase(), r, juce::Justification::centredLeft);
-}
-}
-
-//==============================================================================
-LabLookAndFeel::LabLookAndFeel()
-{
-    setColour (juce::Slider::textBoxTextColourId, ui::kText);
-    setColour (juce::Slider::textBoxOutlineColourId, ui::kLine.brighter (0.3f));
-    setColour (juce::Slider::textBoxBackgroundColourId, ui::kBg);
-    setColour (juce::TextButton::textColourOffId, ui::kText);
-    setColour (juce::TextButton::textColourOnId, ui::kAccent);
-    setColour (juce::ComboBox::textColourId, ui::kText);
-    setColour (juce::PopupMenu::backgroundColourId, ui::kPanel);
-    setColour (juce::PopupMenu::textColourId, ui::kText);
-    setColour (juce::PopupMenu::highlightedBackgroundColourId, ui::kAccent.withAlpha (0.25f));
-    setColour (juce::Label::textColourId, ui::kText);
-}
-
-juce::Label* LabLookAndFeel::createSliderTextBox (juce::Slider& s)
-{
-    auto* l = LookAndFeel_V4::createSliderTextBox (s);
-    l->setFont (ui::uiFont (11.0f, true));
-    l->setJustificationType (juce::Justification::centred);
-    return l;
-}
-
-void LabLookAndFeel::drawRotarySlider (juce::Graphics& g, int x, int y, int width, int height, float pos, float start, float end, juce::Slider& s)
-{
-    const float side = (float) juce::jmin (width, height) - 17.0f;
-    const float radius = juce::jmax (9.0f, side * 0.5f);
-    const float cx = x + width * 0.5f, cy = y + height * 0.5f - 3.0f;
-    const float angle = start + pos * (end - start);
-    const bool bipolar = (bool) s.getProperties().getWithDefault ("bipolar", false);
-    const float mid = 0.5f * (start + end);
-
-    g.setColour (ui::kLine.brighter (0.25f)); g.fillEllipse (cx - radius, cy - radius, radius * 2.0f, radius * 2.0f);
-    g.setColour (ui::kBg); g.drawEllipse (cx - radius, cy - radius, radius * 2.0f, radius * 2.0f, 1.2f);
-    juce::Path track; track.addCentredArc (cx, cy, radius - 3.0f, radius - 3.0f, 0.0f, start, end, true);
-    g.setColour (ui::kLine.brighter (0.45f));
-    g.strokePath (track, juce::PathStrokeType (3.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-    juce::Path value; value.addCentredArc (cx, cy, radius - 3.0f, radius - 3.0f, 0.0f, bipolar ? mid : start, angle, true);
-    g.setColour (ui::kAccent);
-    g.strokePath (value, juce::PathStrokeType (3.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-    if (bipolar)
-    {
-        const bool atCentre = std::abs (pos - 0.5f) < 0.006f;
-        g.setColour (atCentre ? ui::kAccent : ui::kMuted);
-        g.drawLine (cx, cy - radius - 7.0f, cx, cy - radius + 1.0f, 2.0f);
-    }
-    const float pointer = radius - 8.0f;
-    juce::Path needle;
-    needle.startNewSubPath (cx + std::sin (angle) * 4.0f, cy - std::cos (angle) * 4.0f);
-    needle.lineTo (cx + std::sin (angle) * pointer, cy - std::cos (angle) * pointer);
-    g.setColour (ui::kText);
-    g.strokePath (needle, juce::PathStrokeType (2.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-    g.setColour (ui::kAccent); g.fillEllipse (cx - 2.5f, cy - 2.5f, 5.0f, 5.0f);
-}
-
-void LabLookAndFeel::drawButtonBackground (juce::Graphics& g, juce::Button& b, const juce::Colour&, bool over, bool down)
-{
-    auto r = b.getLocalBounds().toFloat().reduced (1.0f);
-    const bool active = b.getToggleState();
-    const auto fill = active ? ui::kAccent.withAlpha (0.19f) : (down ? ui::kLine.brighter (0.35f) : ui::kPanel.brighter (over ? 0.16f : 0.04f));
-    g.setColour (fill); g.fillRoundedRectangle (r, 6.0f);
-    g.setColour (active ? ui::kAccent.withAlpha (0.85f) : ui::kLine.brighter (0.3f));
-    g.drawRoundedRectangle (r, 6.0f, active ? 1.3f : 0.9f);
-}
-
-void LabLookAndFeel::drawComboBox (juce::Graphics& g, int width, int height, bool down, int, int, int, int, juce::ComboBox&)
-{
-    auto r = juce::Rectangle<float> (0.5f, 0.5f, (float) width - 1.0f, (float) height - 1.0f);
-    g.setColour (ui::kPanel.brighter (0.05f)); g.fillRoundedRectangle (r, 6.0f);
-    g.setColour (down ? ui::kAccent : ui::kLine.brighter (0.35f)); g.drawRoundedRectangle (r, 6.0f, 1.0f);
-    juce::Path arrow; const float cx = width - 15.0f, cy = height * 0.5f;
-    arrow.startNewSubPath (cx - 4.0f, cy - 2.0f); arrow.lineTo (cx, cy + 2.5f); arrow.lineTo (cx + 4.0f, cy - 2.0f);
-    g.setColour (ui::kMuted);
-    g.strokePath (arrow, juce::PathStrokeType (1.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-}
-
-void LabLookAndFeel::drawToggleButton (juce::Graphics& g, juce::ToggleButton& b, bool over, bool down)
-{
-    auto box = juce::Rectangle<float> (2.0f, (float) b.getHeight() * 0.5f - 7.0f, 14.0f, 14.0f);
-    const bool on = b.getToggleState();
-    g.setColour (on ? ui::kAccent : ui::kLine.brighter (0.35f)); g.fillRoundedRectangle (box, 3.0f);
-    g.setColour (on ? ui::kAccent : ui::kMuted.withAlpha (0.65f)); g.drawRoundedRectangle (box, 3.0f, 1.0f);
-    if (on)
-    {
-        juce::Path tick;
-        tick.startNewSubPath (box.getX() + 3.0f, box.getCentreY()); tick.lineTo (box.getX() + 6.0f, box.getBottom() - 3.0f); tick.lineTo (box.getRight() - 2.5f, box.getY() + 3.0f);
-        g.setColour (ui::kBg); g.strokePath (tick, juce::PathStrokeType (1.7f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-    }
-    g.setColour (on ? ui::kAccent : ui::kText.withAlpha (over || down ? 1.0f : 0.82f));
-    g.setFont (ui::uiFont (11.0f, on));
-    g.drawText (b.getButtonText(), 22, 0, b.getWidth() - 24, b.getHeight(), juce::Justification::centredLeft);
+float fracDb (double db) { return (float) juce::jlimit (0.0, 1.0, (db + 60.0) / 60.0); }
+const char* levelShort (int l) { static const char* n[3] { "BEG", "INT", "ADV" }; return n[juce::jlimit (0, 2, l)]; }
 }
 
 //==============================================================================
 MeterBridgeView::MeterBridgeView (MeterBridgeProcessor& p) : proc (p)
 {
     setLookAndFeel (&lnf);
-    auto& st = proc.apvts;
+    for (auto* b : std::initializer_list<juce::Component*> { &picker, &prevBtn, &nextBtn, &retryBtn, &newBtn, &langBtn, &modeLessonBtn, &modeMyBtn, &levelBtn[0], &levelBtn[1], &levelBtn[2],
+                                                              &stopBtn, &demoBtn, &trackBtn, &sampleBtn, &songBtn, &hintBtn, &judgeBtn, &revealBtn, &liveBtn, &resetBtn, &targetBtn, &suggestBtn,
+                                                              &refBtns[0], &refBtns[1], &refBtns[2], &optBtns[0], &optBtns[1], &optBtns[2], &zoom, &credit })
+        addAndMakeVisible (b);
+    addAndMakeVisible (help);
 
-    addAndMakeVisible (missionBox);
-    missionBox.onChange = [this] { const int i = missionBox.getSelectedId() - 1; if (i >= 0 && i != proc.getMission()) { proc.setMission (i); refreshTexts(); } };
-    addAndMakeVisible (levelBox);
-    levelBox.onChange = [this] { proc.setLevel (levelBox.getSelectedId() - 1); refreshTexts(); };
+    prevBtn.setIcon (FB::Icon::Prev); nextBtn.setIcon (FB::Icon::Next); retryBtn.setIcon (FB::Icon::Retry);
+    picker.onSelect = [this] (int i) { if (i != proc.getMission()) { proc.setMission (i); refreshTexts(); } };
     retryBtn.onClick = [this] { proc.retry(); refreshTexts(); };
     newBtn.onClick   = [this] { proc.newChallenge(); refreshTexts(); };
     prevBtn.onClick  = [this] { if (proc.getMission() > 0) { proc.setMission (proc.getMission() - 1); refreshTexts(); } };
     nextBtn.onClick  = [this] { proc.setMission ((proc.getMission() + 1) % ms10::numLessons()); refreshTexts(); };
+    langBtn.onClick  = [this] { proc.setJapanese (! proc.isJapanese()); refreshTexts(); };
+    for (int i = 0; i < 3; ++i) levelBtn[i].onClick = [this, i] { proc.setLevel (i); refreshTexts(); };
     revealBtn.setClickingTogglesState (true);
     revealBtn.onClick = [this] { proc.revealed = revealBtn.getToggleState(); refreshTexts(); };
-    langBtn.onClick  = [this] { proc.setJapanese (! proc.isJapanese()); refreshTexts(); };
-    hintBtn.onClick  = [this]
+    hintBtn.onClick = [this]
     {
         if (proc.hints.opened < 2) proc.getProgress().noteHints (mission().code, proc.hints.openNext());
         refreshTexts();
     };
+    judgeBtn.setToggleState (true, juce::dontSendNotification);
     judgeBtn.onClick = [this] { judge(); };
+    liveBtn.setClickingTogglesState (true);
     liveBtn.onClick = [this] { proc.setLiveScore (liveBtn.getToggleState()); refreshTexts(); };
-    playBtn.onClick = [this] { proc.setPlaying (! proc.isPlaying()); };
-    resetBtn.onClick = [this] { proc.requestReset(); for (int c = 0; c < 2; ++c) hPeak[c] = hTP[c] = dPeak[c] = dTP[c] = -200; };
-    targetBtn.onClick = [this] { setParam (mid::target, (float) (((int) param (mid::target) + 1) % 3)); };
-    for (int i = 0; i < 3; ++i)
-    {
-        refBtns[(size_t) i].onClick = [this, i] { setParam (mid::vuRef, (float) i); };
-        optBtns[(size_t) i].onClick = [this, i] { proc.quizChoice = i; if (proc.hasJudged) proc.judgedStale = true; refreshTexts(); };
-    }
-    for (auto* b : { &prevBtn, &retryBtn, &newBtn, &nextBtn, &revealBtn, &langBtn, &hintBtn, &judgeBtn, &playBtn, &resetBtn, &targetBtn,
-                     &refBtns[0], &refBtns[1], &refBtns[2], &optBtns[0], &optBtns[1], &optBtns[2] })
-    { b->setWantsKeyboardFocus (false); addAndMakeVisible (b); }
-    liveBtn.setWantsKeyboardFocus (false);
-    addAndMakeVisible (liveBtn);
-    addAndMakeVisible (zoom);
-    for (auto* b : { &modeMyBtn, &modeLessonBtn, &suggestBtn }) { b->setWantsKeyboardFocus (false); addAndMakeVisible (b); }
     modeMyBtn.onClick = [this] { proc.setMode (jpk::lab::Mode::MyMix); applyMode(); };
     modeLessonBtn.onClick = [this] { proc.setMode (jpk::lab::Mode::Lessons); applyMode(); };
     suggestBtn.onClick = [this] { const float g = proc.suggestedGain(); if (std::isfinite (g)) setParam (mid::gain, g); };
-
-    sourceBox.addItemList ({ "Input", "Demo", "Sample" }, 1);
-    addAndMakeVisible (sourceBox);
-    aSource = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (st, mid::source, sourceBox);
-    addChildComponent (sampleBox);
-    sampleBox.onChange = [this]
+    resetBtn.onClick = [this] { proc.requestReset(); for (int c = 0; c < 2; ++c) hPeak[c] = hTP[c] = dPeak[c] = dTP[c] = -200; };
+    targetBtn.setShowDot (false); targetBtn.setTracking (0.04f);
+    targetBtn.onClick = [this] { setParam (mid::target, (float) (((int) param (mid::target) + 1) % 3)); };
+    for (int i = 0; i < 3; ++i)
     {
-        const int i = sampleBox.getSelectedId() - 1;
-        if (i >= 0 && i < sampleFiles.size()) proc.loadSample (sampleFiles[i]);
-        else if (sampleBox.getSelectedId() == 1000) jpk::SampleSource::defaultFolder().createDirectory(), jpk::SampleSource::defaultFolder().startAsProcess();
+        refBtns[i].setTracking (0.04f);
+        refBtns[i].onClick = [this, i] { setParam (mid::vuRef, (float) i); };
+        optBtns[i].onClick = [this, i] { proc.quizChoice = i; if (proc.hasJudged) proc.judgedStale = true; refreshTexts(); };
+    }
+    stopBtn.onClick = [this] { if (proc.internalSource()) proc.setPlaying (! proc.isPlaying()); };
+    demoBtn.onClick = [this] { setParam (mid::source, 1.0f); refreshTexts(); };
+    trackBtn.onClick = [this] { proc.setPlaying (false); setParam (mid::source, 0.0f); refreshTexts(); };
+    sampleBtn.onClick = [this] { setParam (mid::source, 2.0f); refreshTexts(); };
+    songBtn.setTracking (0.02f);
+    songBtn.onClick = [this]
+    {
+        if ((int) param (mid::source) != 2) return;
+        refreshSampleMenu();
+        juce::PopupMenu m;
+        for (int i = 0; i < sampleFiles.size(); ++i) m.addItem (i + 1, sampleFiles[i].getFileNameWithoutExtension(), true, sampleFiles[i].getFileNameWithoutExtension() == proc.getSamples().name());
+        m.addSeparator();
+        m.addItem (1000, tr ("素材フォルダを開く…", "Open the sample folder..."));
+        m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&songBtn), [this] (int r)
+        {
+            if (r >= 1 && r <= sampleFiles.size()) { proc.loadSample (sampleFiles[r - 1]); refreshTexts(); }
+            else if (r == 1000) { jpk::SampleSource::defaultFolder().createDirectory(); jpk::SampleSource::defaultFolder().startAsProcess(); }
+        });
     };
+    judgeBtn.setTracking (0.08f);
 
-    gain.setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
-    gain.setTextBoxStyle (juce::Slider::TextBoxBelow, false, 84, 24);
-    gain.getProperties().set ("bipolar", true);
-    gain.setWantsKeyboardFocus (false);
-    gain.setDoubleClickReturnValue (true, 0.0);
-    gain.setTextValueSuffix (" dB");
-    gainL.setFont (uiFont (11.0f, true)); gainL.setJustificationType (juce::Justification::centred);
-    gainL.setColour (juce::Label::textColourId, kMuted);
-    addAndMakeVisible (gain); addAndMakeVisible (gainL);
-    aGain = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (st, mid::gain, gain);
+    gainKnob = std::make_unique<AK> (AK::Size::Large);
+    gainKnob->setCaption ("INPUT GAIN", "dB");
+    gainKnob->setBipolar (true);
+    gainKnob->setDoubleClickReturnValue (true, 0.0);
+    addAndMakeVisible (*gainKnob);
+    gainAtt = std::make_unique<SA> (proc.apvts, mid::gain, *gainKnob);
 
     lastGain = param (mid::gain);
-    refreshSampleList();
+    refreshSampleMenu();
+    setupHelp();
+    help.toFront (false);
     refreshTexts();
     startTimerHz (30);
 }
 
 MeterBridgeView::~MeterBridgeView() { stopTimer(); setLookAndFeel (nullptr); }
 
-void MeterBridgeView::refreshMissionBox()
+void MeterBridgeView::refreshSampleMenu() { sampleFiles = jpk::SampleSource::listFiles(); }
+
+void MeterBridgeView::refreshPicker()
 {
-    missionBox.clear (juce::dontSendNotification);
+    std::vector<LessonPicker::Item> items;
     for (int i = 0; i < ms10::numLessons(); ++i)
     {
         const auto& m = ms10::missionAt (i);
-        missionBox.addItem ((proc.getProgress().isPassed (m.code) ? u8 ("✓ ") : juce::String ("    ")) + m.code + "  " + m.title.get (ja()), i + 1);
+        items.push_back ({ m.code, m.title.get (ja()), proc.getProgress().isPassed (m.code) });
     }
-    missionBox.setSelectedId (proc.getMission() + 1, juce::dontSendNotification);
-}
-
-void MeterBridgeView::refreshSampleList()
-{
-    const auto files = jpk::SampleSource::listFiles();
-    if (files == sampleFiles && sampleBox.getNumItems() > 0) return;
-    sampleFiles = files;
-    sampleBox.clear (juce::dontSendNotification);
-    for (int i = 0; i < sampleFiles.size(); ++i) sampleBox.addItem (sampleFiles[i].getFileNameWithoutExtension(), i + 1);
-    sampleBox.addItem (tr ("素材フォルダを開く…", "Open the sample folder…"), 1000);
-    for (int i = 0; i < sampleFiles.size(); ++i)
-        if (sampleFiles[i].getFileNameWithoutExtension() == proc.getSamples().name()) sampleBox.setSelectedId (i + 1, juce::dontSendNotification);
-    sampleBox.setTextWhenNothingSelected (sampleFiles.isEmpty() ? tr ("素材フォルダが空です", "Sample folder is empty") : tr ("素材を選ぶ", "Choose material"));
+    picker.set (std::move (items), juce::jmin (proc.getMission(), ms10::numLessons() - 1));
 }
 
 void MeterBridgeView::refreshTexts()
 {
     const bool j = ja();
     const auto& m = mission();
-    refreshMissionBox();
-    levelBox.clear (juce::dontSendNotification);
-    for (int i = 0; i < 3; ++i) levelBox.addItem (u8 (jpk::lab::levelName (i, j)), i + 1);
-    levelBox.setSelectedId (proc.getLevel() + 1, juce::dontSendNotification);
-    retryBtn.setButtonText (tr ("やり直し", "Retry"));
-    retryBtn.setTooltip (tr ("同じ課題のまま、Input Gain を 0 dB に戻す", "Same problem, Input Gain back to 0 dB"));
-    newBtn.setButtonText (tr ("別の課題", "New problem"));
-    nextBtn.setButtonText (tr ("次へ ▶", "Next ▶"));
-    prevBtn.setButtonText (tr ("◀ 戻る", "◀ Prev"));
+    refreshPicker();
+    for (int i = 0; i < 3; ++i) levelBtn[i].setToggleState (i == proc.getLevel(), juce::dontSendNotification);
     prevBtn.setEnabled (proc.getMission() > 0);
-    revealBtn.setButtonText (tr ("答え合わせ", "Reveal"));
     revealBtn.setToggleState (proc.revealed, juce::dontSendNotification);
-    langBtn.setButtonText (j ? "EN" : u8 ("日本語"));
-    hintBtn.setButtonText (tr ("ヒントを見る", "Show hint") + " (" + juce::String (std::min (2, proc.hints.opened)) + "/2)");
+    langBtn.setButtonText (j ? "JA" : "EN");
+    hintBtn.setButtonText ("HINT " + juce::String (juce::jmin (2, proc.hints.opened)) + " / 2");
     hintBtn.setEnabled (proc.hints.opened < 2);
-    resetBtn.setButtonText (tr ("リセット", "Reset"));
-    resetBtn.setTooltip (tr ("I（全体）と最大値を測り直す", "Restart Integrated and the maximum values"));
-    for (int i = 0; i < 3; ++i) refBtns[(size_t) i].setButtonText (minus() + juce::String ((int) -vuRefDb (i)));
-    gainL.setText ("INPUT GAIN", juce::dontSendNotification);
-    liveBtn.setButtonText (tr ("点数を常に表示", "Always show score"));
     liveBtn.setToggleState (proc.isLiveScore(), juce::dontSendNotification);
-    judgeBtn.setButtonText (tr ("判定する", "Judge"));
-    modeMyBtn.setButtonText (u8 (jpk::lab::modeName (jpk::lab::Mode::MyMix, j)));
-    modeLessonBtn.setButtonText (u8 (jpk::lab::modeName (jpk::lab::Mode::Lessons, j)));
-    modeMyBtn.setTooltip (tr ("自分の曲：DAW の入力にそのままかかります。判定・点数はありません", "My Mix: runs on the DAW input as a real processor. No judging, no score"));
-    modeLessonBtn.setTooltip (tr ("練習：ミッションと判定。自分の曲の設定は退避され、戻ると元に戻ります", "Lessons: missions and judging. Your settings are kept and come back with My Mix"));
-    suggestBtn.setTooltip (tr ("直近3秒の平均 VU を 0 VU に合わせるゲインを 0.5 dB 刻みで入れます", "Sets the gain that brings the last 3 s average to 0 VU (0.5 dB steps)"));
-
+    suggestBtn.setShowDot (false);
     const bool quiz = m.kind == ms10::Kind::Quiz, gainM = m.kind == ms10::Kind::Gain;
     for (int i = 0; i < 3; ++i)
     {
-        auto& b = optBtns[(size_t) i];
-        const bool has = quiz && i < (int) m.options.size();
+        auto& b = optBtns[i];
+        const bool has = quiz && ! proc.isMyMix() && i < (int) m.options.size();
         b.setVisible (has);
-        if (has) b.setButtonText (juce::String::charToString ((juce::juce_wchar) ('A' + i)) + "   " + m.options[(size_t) i].get (j));
+        if (has) b.setLabel (juce::String::charToString ((juce::juce_wchar) ('A' + i)), m.options[(size_t) i].get (j));
         b.setToggleState (proc.quizChoice == i, juce::dontSendNotification);
     }
-    gain.setVisible (! quiz); gainL.setVisible (! quiz);
-    liveBtn.setVisible (gainM);
-    judgeBtn.setVisible (quiz || (gainM && ! proc.isLiveScore()));
-    revealBtn.setVisible (m.kind != ms10::Kind::Free);
     newBtn.setEnabled (gainM);
-    sourceBox.setEnabled (! quiz);
     lastSeed = proc.getChallenge().seed;
+    stepList.setSteps (missionSteps());
     applyMode();
     resized();
     repaint();
+}
+
+void MeterBridgeView::applyMode()
+{
+    const bool mm = proc.isMyMix();
+    const auto& m = mission();
+    lastMode = mm ? 0 : 1;
+    modeMyBtn.setToggleState (mm, juce::dontSendNotification);
+    modeLessonBtn.setToggleState (! mm, juce::dontSendNotification);
+    for (auto* c : std::initializer_list<juce::Component*> { &prevBtn, &picker, &nextBtn, &levelBtn[0], &levelBtn[1], &levelBtn[2], &retryBtn, &newBtn, &stopBtn, &demoBtn, &trackBtn, &sampleBtn, &songBtn, &hintBtn })
+        c->setVisible (! mm);
+    revealBtn.setVisible (! mm && m.kind != ms10::Kind::Free);
+    judgeBtn.setVisible (! mm && (m.kind == ms10::Kind::Quiz || (m.kind == ms10::Kind::Gain && ! proc.isLiveScore())));
+    liveBtn.setVisible (! mm && m.kind == ms10::Kind::Gain);
+    suggestBtn.setVisible (mm);
+    gainKnob->setVisible (mm || m.kind != ms10::Kind::Quiz);
+    resized(); repaint();
 }
 
 bool MeterBridgeView::badgeActive (int n) const
@@ -289,24 +165,46 @@ bool MeterBridgeView::badgeActive (int n) const
 
 juce::String MeterBridgeView::gainText (float db) const
 {
-    if (! std::isfinite (db)) return u8 ("—");
+    if (! std::isfinite (db)) return kDash;
     return num (std::round (db * 2.0f) * 0.5f, 1, true) + " dB";
 }
 
-// Visibility of everything that belongs to one mode only.
-void MeterBridgeView::applyMode()
+std::vector<juce::String> MeterBridgeView::missionSteps() const
 {
-    const bool mm = proc.isMyMix();
-    lastMode = mm ? 0 : 1;
-    modeMyBtn.setToggleState (mm, juce::dontSendNotification);
-    modeLessonBtn.setToggleState (! mm, juce::dontSendNotification);
-    for (auto* c : std::initializer_list<juce::Component*> { &prevBtn, &missionBox, &levelBox, &retryBtn, &newBtn, &nextBtn, &hintBtn, &sourceBox, &playBtn, &judgeBtn, &revealBtn, &liveBtn })
-        if (mm) c->setVisible (false); else if (c == &prevBtn || c == &missionBox || c == &levelBox || c == &retryBtn || c == &newBtn || c == &nextBtn || c == &hintBtn || c == &sourceBox || c == &playBtn) c->setVisible (true);
-    if (! mm) { const auto& m = mission(); revealBtn.setVisible (m.kind != ms10::Kind::Free); liveBtn.setVisible (m.kind == ms10::Kind::Gain);
-                judgeBtn.setVisible (m.kind == ms10::Kind::Quiz || (m.kind == ms10::Kind::Gain && ! proc.isLiveScore())); }
-    suggestBtn.setVisible (mm);
-    if (mm) { sampleBox.setVisible (false); for (auto& b : optBtns) b.setVisible (false); gain.setVisible (true); gainL.setVisible (true); }
-    resized(); repaint();
+    std::vector<juce::String> out;
+    if (proc.isMyMix()) return out;
+    const bool j = ja();
+    const auto& m = mission();
+    const juce::StringArray terms { "Input Gain", "JUDGE", "SUGGEST GAIN", "RESET", juce::String::fromUTF8 ("\xe2\x96\xb6") };
+    out.push_back (m.goal.get (j));                                   // 1: what to do
+    for (auto& s : jpk::flat::splitSteps (m.how.get (j), 2)) out.push_back (s);   // 2-3: how
+    if (m.kind == ms10::Kind::Quiz) out.push_back (j ? juce::String::fromUTF8 ("予想を選び、**JUDGE** を押す") : juce::String ("Pick your answer, press **JUDGE**"));
+    else if (m.kind == ms10::Kind::Gain) out.push_back (j ? juce::String::fromUTF8 ("**JUDGE** を押す") : juce::String ("Press **JUDGE**"));
+    while (out.size() > 4) { out[out.size() - 2] += " " + out.back(); out.pop_back(); }
+    for (auto& s : out) s = jpk::flat::boldTerms (s, terms);
+    return out;
+}
+
+juce::String MeterBridgeView::criteriaText() const { return {}; }
+
+void MeterBridgeView::judge()
+{
+    const auto& m = mission();
+    if (m.kind == ms10::Kind::Quiz)
+    {
+        if (proc.quizChoice < 0) { proc.hasJudged = false; repaint(); return; }
+        jpk::lab::ScoreResult r; r.valid = true; r.passed = proc.quizChoice == m.correct; r.score = r.passed ? 100.0f : 0.0f;
+        proc.judged = r; proc.hasJudged = true; proc.judgedStale = false;
+        refreshTexts();
+        return;
+    }
+    const double now = juce::Time::getMillisecondCounterHiRes(), ready = proc.lastToolChange + proc.scoreWindowSec() * 1000.0 + 200.0;
+    if (now < ready) { proc.judgePendingAt = ready; repaint(); return; }
+    proc.judgePendingAt = 0.0;
+    const auto sc = proc.currentScore();
+    if (! sc.valid) { proc.hasJudged = false; repaint(); return; }
+    proc.judged = sc; proc.hasJudged = true; proc.judgedStale = false;
+    repaint();
 }
 
 void MeterBridgeView::timerCallback()
@@ -335,98 +233,471 @@ void MeterBridgeView::timerCallback()
     if (proc.judgePendingAt > 0.0 && now >= proc.judgePendingAt) judge();
     const bool passedNow = m.kind == ms10::Kind::Gain ? (proc.isLiveScore() ? (score.valid && score.passed) : (proc.hasJudged && ! proc.judgedStale && proc.judged.passed))
                                                       : (proc.hasJudged && ! proc.judgedStale && proc.judged.passed);
-    if (passedNow && ! proc.getProgress().isPassed (m.code)) { proc.getProgress().markPassed (m.code); refreshMissionBox(); }
+    if (! proc.isMyMix() && passedNow && ! proc.getProgress().isPassed (m.code)) { proc.getProgress().markPassed (m.code); refreshPicker(); }
     judgeBtn.setEnabled (proc.judgePendingAt <= 0.0 && m.kind != ms10::Kind::Free);
     if (proc.getMission() != lastMission || proc.getChallenge().seed != lastSeed) { lastMission = proc.getMission(); refreshTexts(); }
 
     const int ref = (int) param (mid::vuRef);
-    for (int i = 0; i < 3; ++i) refBtns[(size_t) i].setToggleState (ref == i, juce::dontSendNotification);
-    targetBtn.setButtonText (tr ("目標 ", "Target ") + num (targetDb ((int) param (mid::target)), 0) + " LUFS");
+    for (int i = 0; i < 3; ++i) refBtns[i].setToggleState (ref == i, juce::dontSendNotification);
+    targetBtn.setButtonText ("TARGET " + num (targetDb ((int) param (mid::target)), 0) + " LUFS");
+    suggestBtn.setEnabled (std::isfinite (proc.suggestedGain()));
     if (proc.isMyMix())
     {
         const float sg = proc.suggestedGain();
-        suggestBtn.setEnabled (std::isfinite (sg));
-        suggestBtn.setButtonText (std::isfinite (sg) ? tr ("ゲインを提案：", "Suggest gain: ") + gainText (sg) : tr ("ゲインを提案（音を流すと計算）", "Suggest gain (needs signal)"));
+        suggestBtn.setButtonText (std::isfinite (sg) ? "SUGGEST " + gainText (sg) : "SUGGEST GAIN");
     }
-    targetBtn.setTooltip (tr ("③ LUFS と履歴グラフの目標線（クリックで −14／−16／−23 を切り替え）", "Target line for ③ LUFS and the history (click: −14 / −16 / −23)"));
+    // SOURCE: the selected source is the white (hot) one; STOP / PLAY is for the built-in material only
     const int src = (int) param (mid::source);
-    const bool internal = proc.internalSource();
-    playBtn.setEnabled (internal);
-    playBtn.setButtonText (proc.isPlaying() && internal ? u8 ("■") : u8 ("▶"));
-    playBtn.setToggleState (proc.isPlaying() && internal, juce::dontSendNotification);
-    playBtn.setTooltip (tr ("内蔵素材の再生／停止（停止中は DAW の音がそのまま通ります）", "Play / stop the built-in material (while stopped the DAW audio passes through)"));
-    sampleBox.setVisible (src == 2 && m.kind != ms10::Kind::Quiz && ! proc.isMyMix());
-    if (++sampleTick % 60 == 0 && sampleBox.isVisible()) refreshSampleList();
-    repaint();
-}
-
-// Judge. Quiz: right or wrong at once. Gain: taken once the 3 s window has settled after your last change.
-void MeterBridgeView::judge()
-{
-    const auto& m = mission();
-    if (m.kind == ms10::Kind::Quiz)
+    const bool quiz = m.kind == ms10::Kind::Quiz, internal = proc.internalSource(), pl = proc.isPlaying() && internal;
+    demoBtn.setSkin (! quiz && src == 1 ? FB::Skin::Hot : FB::Skin::Panel);
+    trackBtn.setSkin (! quiz && src == 0 ? FB::Skin::Hot : FB::Skin::Panel);
+    sampleBtn.setSkin (! quiz && src == 2 ? FB::Skin::Hot : FB::Skin::Panel);
+    demoBtn.setToggleState (! quiz && src == 1, juce::dontSendNotification);
+    trackBtn.setToggleState (! quiz && src == 0, juce::dontSendNotification);
+    sampleBtn.setToggleState (! quiz && src == 2, juce::dontSendNotification);
+    for (auto* b : { &demoBtn, &trackBtn, &sampleBtn }) { b->setEnabled (! quiz); b->setShowDot (false); }
+    stopBtn.setIcon (pl ? FB::Icon::Stop : FB::Icon::Play); stopBtn.setSmallCaption (pl ? "STOP" : "PLAY"); stopBtn.setEnabled (internal);
     {
-        if (proc.quizChoice < 0) { proc.hasJudged = false; repaint(); return; }
-        jpk::lab::ScoreResult r; r.valid = true; r.passed = proc.quizChoice == m.correct; r.score = r.passed ? 100.0f : 0.0f;
-        proc.judged = r; proc.hasJudged = true; proc.judgedStale = false;
-        refreshTexts();
-        return;
+        juce::String nm;
+        if (quiz)
+        {
+            static const char* se[] { "SINE 1 kHz", "TONE BURSTS", "PINK NOISE", "BEAT", "INTER-SAMPLE" };
+            nm = juce::String ("TEST ") + u8 ("\xc2\xb7 ") + se[juce::jlimit (0, 4, m.signal)];
+        }
+        else if (src == 1) { const int st = proc.getChallenge().stem; nm = "DEMO " + u8 ("\xc2\xb7 ") + juce::String (ms10::stemName (st, false)).toUpperCase(); }
+        else if (src == 2) nm = proc.getSamples().name().isNotEmpty() ? proc.getSamples().name() : juce::String ("CHOOSE SAMPLE");
+        else nm = "DAW TRACK INPUT";
+        songBtn.setButtonText ((pl ? u8 ("\xe2\x96\xb6 ") : juce::String()) + nm);
+        songBtn.setEnabled (src == 2 && ! quiz);
     }
-    const double now = juce::Time::getMillisecondCounterHiRes(), ready = proc.lastToolChange + proc.scoreWindowSec() * 1000.0 + 200.0;
-    if (now < ready) { proc.judgePendingAt = ready; repaint(); return; }
-    proc.judgePendingAt = 0.0;
-    const auto sc = proc.currentScore();
-    if (! sc.valid) { proc.hasJudged = false; repaint(); return; }
-    proc.judged = sc; proc.hasJudged = true; proc.judgedStale = false;
+    if (++sampleTick % 60 == 0 && src == 2) refreshSampleMenu();
     repaint();
 }
 
 //==============================================================================
 void MeterBridgeView::paint (juce::Graphics& g)
 {
-    juce::ColourGradient bg (juce::Colour (0xff1a1e24), 0.0f, 0.0f, kBg, 0.0f, (float) getHeight(), false);
-    g.setGradientFill (bg); g.fillAll();
-    paintHeader (g);
-    if (proc.isMyMix()) paintMyMixCard (g, cardArea); else paintCard (g, cardArea);
-    drawVU (g, rVU1, s.vu[0], "L");
-    drawVU (g, rVU2, s.vu[1], "R");
-    drawLoudness (g, rLoud);
-    drawStats (g, rStats);
-    drawBars (g, rBars);
-    drawHistory (g, rHist);
-    paintTools (g, toolsArea);
-    paintMeters (g, meterArea);
-    if (proc.isMyMix()) paintGuide (g, resultArea); else paintResult (g, resultArea);
+    g.fillAll (col::bg);
+    drawTopBar (g, barArea);
+    {
+        auto b = barArea.reduced (12, 0).withWidth (224);
+        g.setColour (col::text); g.setFont (caps (14.0f, 0.08f));
+        g.drawText ("MSN010 GAIN & METER", b.removeFromTop (barArea.getHeight() / 2 + 4).withTrimmedTop (4), juce::Justification::bottomLeft, false);
+        g.setColour (col::sub); g.setFont (sans (11.0f));
+        g.drawText (u8 ("Mix Study Note \xc2\xb7 Meters \xc2\xb7 v" JucePlugin_VersionString), b, juce::Justification::topLeft, false);
+    }
+    for (int i = 0; i < 4; ++i) if (sepX[i] > 0) drawBarSeparator (g, sepX[i], barArea);
+    drawPanel (g, cardArea);
+    if (proc.isMyMix()) paintLeftMyMix (g); else paintLeftLesson (g);
+    paintLevels (g); paintHistory (g); paintTools (g);
+    paintVU (g); paintReadout (g);
+    if (proc.isMyMix()) paintGuide (g); else paintJudge (g);
 }
 
-void MeterBridgeView::paintHeader (juce::Graphics& g)
-{
-    drawPanelSurface (g, headerArea.toFloat(), kPanel, kAccent);
-    auto h = headerArea.reduced (10, 3);
-    auto mark = h.removeFromLeft (28).reduced (3, 7).toFloat();
-    g.setColour (kAccent.withAlpha (0.15f)); g.fillRoundedRectangle (mark, 5.0f);
-    g.setColour (kAccent);   // three meter bars
-    const float bw = 3.0f, base = mark.getBottom() - 4.0f;
-    const float hs[3] { 6.0f, 11.0f, 8.0f };
-    for (int i = 0; i < 3; ++i) g.fillRect (mark.getX() + 5.0f + i * 5.0f, base - hs[i], bw, hs[i]);
-    auto brand = h.removeFromLeft (kBrandW);
-    g.setColour (kText); g.setFont (uiFont (14.0f, true));
-    g.drawFittedText ("Mix Study Note 010 Gain & Meter", brand.removeFromTop (21), juce::Justification::centredLeft, 1, 0.85f);
-    g.setColour (kMuted); g.setFont (uiFont (9.5f));
-    g.drawText ("by Johan Plus Kei   /   v" JucePlugin_VersionString, brand, juce::Justification::centredLeft);
-}
-
-juce::String MeterBridgeView::criteriaText() const
+void MeterBridgeView::paintLeftLesson (juce::Graphics& g)
 {
     const auto& m = mission();
-    if (m.kind == ms10::Kind::Quiz) return tr ("合格の基準：予想ボタンで正しい答えを選んで［判定する］", "Pass: choose the right answer and press Judge");
-    if (m.kind == ms10::Kind::Free) return tr ("判定はありません。メーターを自由に見比べます", "No judging: compare the meters freely");
-    const float k = m.fixedTolerance ? 1.0f : jpk::lab::toleranceScale (proc.getLevel());
-    const float tol = m.tolerance * k;
-    juce::String t = tr ("合格の基準（", "Pass (") + u8 (jpk::lab::levelName (proc.getLevel(), ja())) + tr ("）：", "): ") + u8 (ms10::metricName (m.metric, ja())) + " ";
-    if (m.metric == ms10::Metric::TruePeak)
-        return t + num (m.target - tol, 1) + tr (" 〜 ", " to ") + num (m.target + tol, 1) + " dBTP" + tr ("（上限はどの難易度でも同じ）", " (same ceiling at every level)");
-    return t + num (m.target, 1) + " " + ms10::metricUnit (m.metric) + u8 (" ±") + juce::String (tol, 1);
+    const bool j = ja();
+    g.setColour (col::target); g.setFont (mono (13.0f, true));
+    g.drawText (juce::String (m.code) + u8 (" \xc2\xb7 ") + levelShort (proc.getLevel()), codeR, juce::Justification::centredLeft, false);
+    drawLines (g, m.title.get (j), titleR, sans (18.0f, true), col::text, 2, 1.4f);
+    drawCaps (g, "MISSION", missionLabelR);
+    stepList.paint (g, stepsR);
+    {   // PASS CRITERIA: amber rule at the left, name over mono numbers
+        g.setColour (col::target); g.fillRect (critR.getX(), critR.getY(), 3, critR.getHeight());
+        auto c = critR.withTrimmedLeft (13);
+        drawCaps (g, "PASS CRITERIA", c.removeFromTop (18), col::target);
+        if (m.kind == ms10::Kind::Gain)
+        {
+            const float k = m.fixedTolerance ? 1.0f : jpk::lab::toleranceScale (proc.getLevel());
+            const float tol = m.tolerance * k;
+            g.setColour (col::target); g.setFont (sans (13.0f));
+            g.drawText (ms10::metricName (m.metric, false), c.removeFromTop (18), juce::Justification::centredLeft, false);
+            g.setColour (col::text); g.setFont (mono (13.0f));
+            if (m.metric == ms10::Metric::TruePeak)
+                g.drawText (num (m.target - tol, 1) + u8 (" to ") + num (m.target + tol, 1) + " dBTP", c.removeFromTop (20), juce::Justification::centredLeft, false);
+            else
+                g.drawText (num (m.target, 1) + u8 (" \xc2\xb1 ") + juce::String (tol, 1) + " " + ms10::metricUnit (m.metric), c.removeFromTop (20), juce::Justification::centredLeft, false);
+        }
+        else
+            drawLines (g, m.kind == ms10::Kind::Quiz ? tr ("予想ボタンで正しい答えを選び、JUDGE を押す", "Choose the right answer, then press JUDGE")
+                                                     : tr ("判定はありません。メーターを自由に見比べます", "No judging: compare the meters freely"),
+                       c, sans (13.0f), col::text, 3, 1.4f);
+    }
+    drawCaps (g, "SOURCE", sourceLabelR);
+    {
+        auto a = autoR; auto box = a.removeFromLeft (14).withSizeKeepingCentre (11, 11).toFloat();
+        if (proc.isAutoSource()) { g.setColour (col::text); g.fillRect (box); } else { g.setColour (col::sub); g.drawRect (box, 1.0f); }
+        g.setColour (col::sub); g.setFont (sans (11.0f));
+        g.drawText (u8 ("AUTO \xc2\xb7 DAW PLAY \xe2\x86\x92 TRACK"), a.withTrimmedLeft (6), juce::Justification::centredLeft, false);
+    }
+    drawCaps (g, "METER SETUP", setupLabelR);
+    g.setColour (col::sub); g.setFont (sans (11.0f));
+    g.drawText ("VU 0 dBFS", juce::Rectangle<int> (refBtns[0].getX() - 74, refBtns[0].getY(), 72, refBtns[0].getHeight()), juce::Justification::centredLeft, false);
+    if (proc.hints.opened > 0)
+    {
+        auto r = hintTextR;
+        juce::String h;
+        const float need = proc.neededGain();
+        for (int i = 0; i < std::min (proc.hints.opened, (int) m.hints.size()); ++i)
+        {
+            auto t = m.hints[(size_t) i].get (j).replace ("{v}", std::isfinite (need) ? gainText (need) : tr ("（再生すると計算します）", "(shown once the material plays)"));
+            h << t << "\n";
+        }
+        drawCaps (g, "HINT " + juce::String (juce::jmin (2, proc.hints.opened)), r.removeFromTop (14), col::target);
+        r.removeFromTop (4);
+        drawLines (g, h.trimEnd(), r, sans (12.0f), col::text, juce::jmax (1, r.getHeight() / 17), 1.4f);
+    }
+    {
+        const int total = ms10::numLessons();
+        int passed = 0;
+        for (int i = 0; i < total; ++i) if (proc.getProgress().isPassed (ms10::missionAt (i).code)) ++passed;
+        g.setColour (col::ring); g.fillRect (progBarR);
+        g.setColour (col::sub); g.fillRect (progBarR.withWidth (progBarR.getWidth() * passed / juce::jmax (1, total)));
+        g.setFont (sans (11.0f)); g.drawText ("COURSE " + juce::String (passed) + " / " + juce::String (total), progLabelR, juce::Justification::centredLeft, false);
+    }
+}
+
+void MeterBridgeView::paintLeftMyMix (juce::Graphics& g)
+{
+    const bool j = ja();
+    g.setColour (col::target); g.setFont (mono (13.0f, true)); g.drawText ("MY MIX", codeR, juce::Justification::centredLeft, false);
+    drawLines (g, tr ("自分の曲の入力レベル", "Input level of your track"), titleR, sans (18.0f, true), col::text, 2, 1.4f);
+    drawLines (g, tr ("DAW の入力をメーターで測り、INPUT GAIN で整えます。点数や判定はありません。最初に挿して、ここでレベルを決めます。",
+                      "Meters the DAW input and trims it with INPUT GAIN. No score, no judging. Insert it first and set the level here."),
+               descR, sans (13.0f), col::text, 7, 1.4f);
+    drawCaps (g, "CHECKPOINTS", checkR.withHeight (14));
+    auto r = checkR.withTrimmedTop (22);
+    for (const auto& it : guide)
+    {
+        auto row = r.removeFromTop (28);
+        if (row.getHeight() < 28) break;
+        const auto dot = row.removeFromLeft (20).toFloat();
+        drawDot (g, dot.getCentreX(), dot.getCentreY(), 10.0f, jpk::lab::lampColour (it.lamp));
+        auto vr = row.removeFromRight (128);
+        g.setColour (col::text); g.setFont (sans (13.0f)); g.drawText (it.name.get (false), row, juce::Justification::centredLeft, false);
+        g.setColour (col::sub); g.setFont (mono (11.0f)); g.drawText (it.value.isEmpty() ? kDash : it.value, vr, juce::Justification::centredRight, false);
+    }
+    drawCaps (g, "SOURCE", sourceLabelR);
+    g.setColour (col::sub); g.setFont (sans (12.0f));
+    g.drawText (tr ("入力は DAW のトラックに固定です。", "The input is the DAW track."), autoR.withHeight (18), juce::Justification::centredLeft, false);
+    drawCaps (g, "METER SETUP", setupLabelR);
+    g.setColour (col::sub); g.setFont (sans (11.0f));
+    g.drawText ("VU 0 dBFS", juce::Rectangle<int> (refBtns[0].getX() - 74, refBtns[0].getY(), 72, refBtns[0].getHeight()), juce::Justification::centredLeft, false);
+}
+
+void MeterBridgeView::paintLevels (juce::Graphics& g)
+{
+    const auto r = levelsArea;
+    drawPanel (g, r);
+    drawCaps (g, "LEVELS (dBFS)", { r.getX() + 16, r.getY() + 16, 200, 14 });
+    if (s.burst >= 0)
+    {
+        static const char* b[] { "5 ms", "10 ms", "50 ms", "300 ms", "1000 ms" };
+        drawCaps (g, "BURST " + juce::String (b[juce::jlimit (0, 4, s.burst)]), { r.getRight() - 216, r.getY() + 16, 200, 14 }, col::target, juce::Justification::centredRight);
+    }
+    const float top = (float) r.getY() + 58.0f, bottom = (float) r.getBottom() - 66.0f;
+    const float ax = (float) r.getX() + 52.0f, x0 = ax + 22.0f;
+    auto yOf = [&] (double db) { return bottom - (bottom - top) * fracDb (db); };
+    const float pair = (float) (dim::meterPitch + dim::meterBarW), gapG = 22.0f;
+    const float xEnd = x0 + 4.0f * (pair + gapG) + 16.0f + pair;
+    for (int db = -60; db <= 0; db += 12)
+    {
+        g.setColour (col::ring); g.fillRect (ax, yOf (db) - 0.5f, xEnd - ax, 1.0f);
+        g.setColour (col::sub); g.setFont (sans (11.0f));
+        g.drawText (db == 0 ? "0" : kMinus + juce::String (-db), juce::Rectangle<float> (ax - 46.0f, yOf (db) - 7.0f, 40.0f, 14.0f).toNearestInt(), juce::Justification::centredRight, false);
+    }
+    {   // -1 dBTP ceiling (amber dashed): the line a master must stay under
+        juce::Path dash, tl; const float pat[] { 6.0f, 4.0f };
+        tl.startNewSubPath (ax, yOf (-1.0)); tl.lineTo (x0 + 4.0f * (pair + gapG) - gapG + 6.0f, yOf (-1.0));
+        juce::PathStrokeType (1.2f).createDashedStroke (dash, tl, pat, 2);
+        g.setColour (col::target.withAlpha (0.7f)); g.fillPath (dash);
+    }
+    struct Grp { const char* name; const char* unit; const double* v; const double* hold; bool hot; int badge; };
+    const Grp grp[] { { "PEAK", "dBFS", dPeak, hPeak, true, 2 }, { "TRUE PEAK", "dBTP", dTP, hTP, true, 2 }, { "RMS", "dBFS", s.rms, nullptr, false, 0 }, { "PPM", "dBFS", s.ppm, nullptr, false, 0 } };
+    float x = x0;
+    for (const auto& gr_ : grp)
+    {
+        std::vector<VBar> bars;
+        for (int c = 0; c < 2; ++c)
+        {
+            const double v = gr_.v[c], shown = gr_.hold != nullptr ? gr_.hold[c] : v;
+            const bool over = gr_.hot && shown > -1.0;
+            bars.push_back ({ num (shown), c == 0 ? "L" : "R", "", fracDb (v), false, over ? col::gr : col::text });
+        }
+        drawVBars (g, x, top, bottom, bars);
+        if (gr_.hold != nullptr)
+            for (int c = 0; c < 2; ++c) if (gr_.hold[c] > -60)
+            { g.setColour (gr_.hold[c] > -1.0 ? col::gr : col::text); g.fillRect (x + (float) c * (float) dim::meterPitch - 3.0f, yOf (gr_.hold[c]) - 1.0f, (float) dim::meterBarW + 6.0f, 2.0f); }
+        const bool on = gr_.badge > 0 && badgeActive (gr_.badge);
+        drawCaps (g, gr_.name, juce::Rectangle<int> ((int) x - 10, (int) bottom + 36, (int) pair + 20, 14), on ? col::target : col::sub, juce::Justification::centred);
+        g.setColour (col::sub); g.setFont (sans (11.0f));
+        g.drawText (gr_.unit, juce::Rectangle<int> ((int) x - 10, (int) bottom + 20, (int) pair + 20, 14), juce::Justification::centred, false);
+        x += pair + gapG;
+    }
+    x += 16.0f - gapG + gapG;   // LUFS group
+    {
+        const double tgt = targetDb ((int) param (mid::target));
+        std::vector<VBar> bars;
+        bars.push_back ({ num (s.M), "M", "", fracDb (s.M), false, col::text });
+        bars.push_back ({ num (s.S), "S", "", fracDb (s.S), false, col::text });
+        drawVBars (g, x, top, bottom, bars);
+        g.setColour (col::target); g.fillRect (x - 6.0f, yOf (tgt) - 1.0f, pair + 12.0f, 2.0f);
+        g.setFont (sans (11.0f)); g.drawText ("TARGET", juce::Rectangle<float> (x + pair + 8.0f, yOf (tgt) - 7.0f, 56.0f, 14.0f).toNearestInt(), juce::Justification::centredLeft, false);
+        const bool on = badgeActive (3);
+        drawCaps (g, "LOUDNESS", juce::Rectangle<int> ((int) x - 10, (int) bottom + 36, (int) pair + 20, 14), on ? col::target : col::sub, juce::Justification::centred);
+        g.setColour (col::sub); g.setFont (sans (11.0f)); g.drawText ("LUFS", juce::Rectangle<int> ((int) x - 10, (int) bottom + 20, (int) pair + 20, 14), juce::Justification::centred, false);
+    }
+}
+
+void MeterBridgeView::paintHistory (juce::Graphics& g)
+{
+    const auto r = histArea;
+    drawPanel (g, r);
+    drawCaps (g, u8 ("SHORT-TERM HISTORY (LUFS) \xc2\xb7 10 S"), { r.getX() + 16, r.getY() + 16, 320, 14 });
+    g.setFont (sans (11.0f));
+    drawDot (g, (float) r.getRight() - 120.0f, (float) r.getY() + 23.0f, 7.0f, col::data); g.setColour (col::sub); g.drawText ("S 3 s", r.getRight() - 112, r.getY() + 16, 40, 14, juce::Justification::centredLeft, false);
+    drawDot (g, (float) r.getRight() - 62.0f, (float) r.getY() + 23.0f, 7.0f, col::sub); g.setColour (col::sub); g.drawText ("M 400 ms", r.getRight() - 54, r.getY() + 16, 40, 14, juce::Justification::centredLeft, false);
+    const juce::Rectangle<float> w ((float) r.getX() + 52.0f, (float) r.getY() + 46.0f, (float) r.getWidth() - 52.0f - 20.0f, (float) r.getHeight() - 46.0f - 22.0f);
+    auto yOf = [&] (double l) { return juce::jmap ((float) juce::jlimit (-40.0, -4.0, l), -40.0f, -4.0f, w.getBottom(), w.getY()); };
+    for (int l : { -36, -24, -12 })
+    {
+        g.setColour (col::ring); g.fillRect (w.getX(), yOf (l) - 0.5f, w.getWidth(), 1.0f);
+        g.setColour (col::sub); g.drawText (kMinus + juce::String (-l), juce::Rectangle<float> (w.getX() - 46.0f, yOf (l) - 7.0f, 40.0f, 14.0f).toNearestInt(), juce::Justification::centredRight, false);
+    }
+    auto build = [&] (const std::vector<float>& h, juce::Path& line, juce::Path* fill)
+    {
+        bool on = false; float lastX = 0;
+        for (size_t i = 0; i < h.size(); ++i)
+        {
+            if (h[i] < -150) { if (on && fill) { fill->lineTo (lastX, w.getBottom()); fill->closeSubPath(); } on = false; continue; }
+            const float x = w.getX() + w.getWidth() * (float) i / (float) (h.size() - 1);
+            if (! on) { line.startNewSubPath (x, yOf (h[i])); if (fill) { fill->startNewSubPath (x, w.getBottom()); fill->lineTo (x, yOf (h[i])); } on = true; }
+            else { line.lineTo (x, yOf (h[i])); if (fill) fill->lineTo (x, yOf (h[i])); }
+            lastX = x;
+        }
+        if (on && fill) { fill->lineTo (lastX, w.getBottom()); fill->closeSubPath(); }
+    };
+    if (s.histS.size() > 1)
+    {
+        juce::Path m, sl, sf; build (s.histM, m, nullptr); build (s.histS, sl, &sf);
+        g.setColour (col::sub.withAlpha (0.7f)); g.strokePath (m, juce::PathStrokeType (1.0f));
+        g.setColour (col::data.withAlpha (0.22f)); g.fillPath (sf);
+        g.setColour (col::data); g.strokePath (sl, juce::PathStrokeType (1.8f));
+    }
+    const double tgt = targetDb ((int) param (mid::target));
+    {
+        juce::Path dash, tl; const float pat[] { 6.0f, 4.0f };
+        tl.startNewSubPath (w.getX(), yOf (tgt)); tl.lineTo (w.getRight(), yOf (tgt));
+        juce::PathStrokeType (1.2f).createDashedStroke (dash, tl, pat, 2);
+        g.setColour (col::target); g.fillPath (dash);
+        g.setFont (sans (11.0f)); g.setColour (col::panel.withAlpha (0.8f)); g.fillRect (w.getRight() - 100.0f, yOf (tgt) - 18.0f, 98.0f, 15.0f);
+        g.setColour (col::target); g.drawText ("Target " + num (tgt, 0), juce::Rectangle<float> (w.getRight() - 140.0f, yOf (tgt) - 17.0f, 136.0f, 14.0f).toNearestInt(), juce::Justification::centredRight, false);
+    }
+}
+
+void MeterBridgeView::paintTools (juce::Graphics& g)
+{
+    const auto r = toolsArea;
+    drawPanel (g, r);
+    const auto& m = mission();
+    const bool j = ja(), mm = proc.isMyMix();
+    const int tx = r.getX() + 176;
+    if (m.kind == ms10::Kind::Quiz && ! mm)
+    {
+        drawCaps (g, "PREDICT", { r.getX() + 16, r.getY() + 16, 200, 14 });
+        drawLines (g, m.question.get (j), { r.getX() + 16, r.getY() + 44, r.getWidth() - 32, 56 }, sans (17.0f, true), col::target, 2, 1.4f);
+        return;
+    }
+    drawCaps (g, "GAIN TOOL", { r.getX() + 16, r.getY() + 16, 200, 14 });
+    auto info = juce::Rectangle<int> (tx, r.getY() + 16, r.getRight() - 16 - tx, r.getHeight() - 32);
+    if (mm)
+    {
+        auto row = [&] (const juce::String& name, float v, juce::Colour c)
+        {
+            auto line = info.removeFromTop (44);
+            g.setColour (col::sub); g.setFont (sans (11.0f)); g.drawText (name, line.removeFromTop (16), juce::Justification::centredLeft, false);
+            g.setColour (c); g.setFont (mono (22.0f));
+            g.drawText (v > -150.0f ? num (v, 1, true) + " VU" : kDash, line, juce::Justification::centredLeft, false);
+        };
+        info.removeFromTop (22);
+        row (tr ("入力の平均 VU（ゲイン前）", "Input average VU (before gain)"), pre.vu > -150.0f && pre.valid ? pre.vu : -200.0f, col::sub);
+        row (tr ("出力の平均 VU（ゲイン後）", "Output average VU (after gain)"), post.vu > -150.0f && post.valid ? post.vu : -200.0f, col::text);
+        g.setColour (col::sub); g.setFont (sans (12.0f));
+        g.drawFittedText (tr ("平均は直近3秒。VU の基準は左の VU 0 dBFS で切り替えます。", "Average over the last 3 s. Switch the VU reference at left (VU 0 dBFS)."), info.removeFromTop (40), juce::Justification::topLeft, 2);
+        return;
+    }
+    if (m.kind == ms10::Kind::Free)
+    {
+        info.removeFromTop (22);
+        drawLines (g, tr ("INPUT GAIN はメーターの前に入るゲイン（トリム）です。0 dB なら音は変わりません。トラックに挿してゲイン調整に、マスターに挿してラウドネスの確認に使えます。",
+                          "INPUT GAIN is a trim in front of the meters. At 0 dB the sound is unchanged. Use it as a gain trim on tracks, or for loudness checks on the master."),
+                   info, sans (13.0f), col::text, 6, 1.4f);
+        return;
+    }
+    // table: target / problem (before gain) / yours (after gain)
+    const int c0 = 150, cw = (info.getWidth() - c0) / 3;
+    auto head = info.removeFromTop (22);
+    head.removeFromLeft (c0);
+    drawCaps (g, "TARGET", head.removeFromLeft (cw), col::target, juce::Justification::centredRight);
+    drawCaps (g, "BEFORE", head.removeFromLeft (cw), col::sub, juce::Justification::centredRight);
+    drawCaps (g, "AFTER", head.removeFromLeft (cw), col::text, juce::Justification::centredRight);
+    struct Row { const char* name; ms10::Metric k; };
+    const Row rows[] { { "VU AVG", ms10::Metric::VU }, { "PEAK MAX", ms10::Metric::Peak }, { "LUFS S", ms10::Metric::LufsS }, { "TRUE PEAK MAX", ms10::Metric::TruePeak } };
+    for (const auto& row : rows)
+    {
+        const bool focus = row.k == m.metric;
+        auto line = info.removeFromTop (34);
+        g.setColour (col::ring); g.fillRect (line.getX(), line.getBottom() - 1, line.getWidth(), 1);
+        drawCaps (g, row.name, line.removeFromLeft (c0), focus ? col::target : col::sub);
+        const juce::Colour cols[3] { col::target, col::sub, col::text };
+        const float vals[3] { focus ? m.target : -999.0f, MeterBridgeProcessor::metricValue (pre, row.k), MeterBridgeProcessor::metricValue (post, row.k) };
+        for (int k = 0; k < 3; ++k)
+        {
+            auto cell = line.removeFromLeft (cw);
+            g.setColour (focus ? cols[k] : cols[k].withAlpha (0.6f)); g.setFont (mono (focus ? 16.0f : 14.0f, focus));
+            g.drawText (vals[k] < -900.0f ? kDash : num (vals[k], 1), cell, juce::Justification::centredRight, false);
+        }
+    }
+    info.removeFromTop (8);
+    g.setColour (col::sub); g.setFont (sans (12.0f));
+    g.drawFittedText (tr ("値は計測窓の平均（VU・LUFS）と最大（Peak・True Peak）。窓は Demo ならループ1周、それ以外は3秒。ゲインを回したら窓の長さだけ待って読みます。",
+                          "Average (VU, LUFS) and maximum (Peak, true peak) over the window: one Demo loop, otherwise 3 s. After turning the gain, wait that long.")
+                      + juce::String ("  ") + juce::String (proc.scoreWindowSec(), 1) + " s", info, juce::Justification::topLeft, 3, 0.95f);
+}
+
+void MeterBridgeView::paintVU (juce::Graphics& g)
+{
+    drawPanel (g, vuArea);
+    drawCaps (g, "VU METER", { vuArea.getX() + 16, vuArea.getY() + 16, 100, 14 }, badgeActive (1) ? col::target : col::sub);
+    drawCaps (g, "0 VU = " + num (vuRefDb ((int) param (mid::vuRef)), 0) + " dBFS", { vuArea.getRight() - 16 - 130, vuArea.getY() + 16, 130, 14 }, col::sub, juce::Justification::centredRight);
+    auto frac = [] (double db) { return (float) (100.0 * std::pow (10.0, db / 20.0) / 141.25); };
+    for (int c = 0; c < 2; ++c)
+    {
+        VUSpec sp;
+        for (int d : { -20, -10, -5, 0, 3 }) sp.ticks.push_back ({ frac (d), d > 0 ? "+" + juce::String (d) : (d == 0 ? juce::String ("0") : kMinus + juce::String (-d)), d >= 0 });
+        sp.hotFrom = frac (0.0); sp.hotTo = 1.0f;
+        sp.needle = juce::jlimit (0.0f, 1.0f, (float) (100.0 * s.vu[c] / 141.25));
+        const double db = s.vu[c] > 1e-6 ? 20.0 * std::log10 (s.vu[c]) : -200.0;
+        sp.valueText = db > -40.0 ? num (db, 1, true) + " VU" : kDash;
+        auto a = juce::Rectangle<int> (vuArea.getX() + 16, vuArea.getY() + 40 + c * 136, vuArea.getWidth() - 32, 128);
+        drawFlatVU (g, a, sp);
+        drawCaps (g, c == 0 ? "L" : "R", { a.getX(), a.getY() + 4, 20, 14 }, col::sub);
+    }
+}
+
+void MeterBridgeView::paintReadout (juce::Graphics& g)
+{
+    drawPanel (g, readoutArea);
+    drawCaps (g, "READOUT", { readoutArea.getX() + 16, readoutArea.getY() + 16, 100, 14 });
+    helpCells.clear();
+    const double peakNow = std::max (hPeak[0], hPeak[1]), rmsNow = std::max (s.rms[0], s.rms[1]);
+    const double plr = (s.I > -150 && s.maxTP > -150) ? s.maxTP - s.I : -200;
+    const double crest = (peakNow > -150 && rmsNow > -150) ? peakNow - rmsNow : -200;
+    struct Cell { const char* name; juce::String v; const char* unit; int badge; bool hot; };
+    const Cell cells[] {
+        { "Integrated", num (s.I), "LUFS", 3, false }, { "Short-term", num (s.S), "LUFS", 3, false },
+        { "TP max", num (s.maxTP), "dBTP", 2, s.maxTP > -1.0 }, { "LRA", s.LRA > 0 ? num (s.LRA) : kDash, "LU", 3, false },
+        { "PLR", num (plr), "dB", 4, false }, { "Crest", num (crest), "dB", 4, false } };
+    for (int i = 0; i < 6; ++i)
+    {
+        const auto& c = cells[i];
+        juce::Rectangle<int> a (readoutArea.getX() + 16 + (i % 2) * 124, readoutArea.getY() + 48 + (i / 2) * 44, 124, 40);
+        helpCells.push_back ({ a, c.name });
+        g.setColour (badgeActive (c.badge) ? col::target : col::sub); g.setFont (sans (11.0f)); g.drawText (c.name, a.removeFromTop (15), juce::Justification::centredLeft, false);
+        g.setColour (c.hot ? col::gr : col::text); g.setFont (mono (22.0f));
+        const int w = (int) std::ceil (textWidth (mono (22.0f), c.v));
+        g.drawText (c.v, a, juce::Justification::centredLeft, false);
+        g.setColour (col::sub); g.setFont (sans (11.0f));
+        g.drawText (c.unit, a.withTrimmedLeft (w + 6).withTrimmedTop (6), juce::Justification::centredLeft, false);
+    }
+}
+
+juce::String MeterBridgeView::helpTextFor (const juce::String& k) const
+{
+    if (k == "Integrated") return tr ("曲全体の平均ラウドネス（LUFS）。リセットで測り直します。", "Loudness of everything since the last reset (LUFS). RESET starts over.");
+    if (k == "Short-term")  return tr ("直近3秒のラウドネス（LUFS）。ゲインを回すとすぐ動きます。", "Loudness of the last 3 s (LUFS). It reacts quickly to the gain.");
+    if (k == "TP max")      return tr ("これまでの True Peak の最大値（dBTP）。−1 を超えると赤。", "Highest true peak so far (dBTP). Red above −1.");
+    if (k == "LRA")         return tr ("ラウドネスの幅（LU）。大きいほど大小の差が大きい曲です。", "Loudness range (LU). Larger = a bigger swing between soft and loud.");
+    if (k == "PLR")         return tr ("ピーク対ラウドネス（True Peak 最大 − Integrated, dB）。小さいほど潰れた音です。", "Peak to loudness ratio (max true peak minus Integrated, dB). Smaller = more squashed.");
+    if (k == "Crest")       return tr ("ピーク − RMS（dB）。波形の「とがり」の目安です。", "Peak minus RMS (dB): how spiky the waveform is.");
+    return {};
+}
+
+void MeterBridgeView::mouseMove (const juce::MouseEvent& e)
+{
+    const auto p = e.getEventRelativeTo (this).getPosition();
+    if (! proc.isMyMix() && autoR.contains (p))
+    {
+        help.showAt (autoR, "AUTO", tr ("オンにすると、DAW が再生を始めたとき内蔵素材を自動で止めて TRACK に切り替えます。", "On: when the DAW starts playing, the built-in material stops and the input switches to TRACK."));
+        return;
+    }
+    for (const auto& hc : helpCells)
+        if (hc.first.contains (p)) { help.showAt (hc.first, hc.second, helpTextFor (hc.second)); return; }
+    help.hide();
+}
+void MeterBridgeView::mouseExit (const juce::MouseEvent&) { help.hide(); }
+void MeterBridgeView::mouseDown (const juce::MouseEvent& e)
+{
+    if (! proc.isMyMix() && autoR.contains (e.getPosition())) { proc.setAutoSource (! proc.isAutoSource()); repaint (autoR); }
+}
+
+void MeterBridgeView::setupHelp()
+{
+    help.isOn = [this] { return helpOn; };
+    help.isJa = [this] { return ja(); };
+    CommonControls c;
+    c.help = nullptr;
+    c.live = &liveBtn; c.stop = &stopBtn; c.demo = &demoBtn; c.track = &trackBtn; c.judge = &judgeBtn; c.answer = &revealBtn; c.retry = &retryBtn; c.lang = &langBtn;
+    c.lesson = &modeLessonBtn; c.myMix = &modeMyBtn; c.prev = &prevBtn; c.next = &nextBtn; c.hint = &hintBtn; c.picker = &picker; c.zoom = &zoom;
+    for (int i = 0; i < 3; ++i) c.level[i] = &levelBtn[i];
+    c.stopTitle = [this] { return proc.isPlaying() ? juce::String ("STOP") : juce::String ("PLAY"); };
+    c.hintTitle = [this] { return "HINT " + juce::String (juce::jmin (2, proc.hints.opened)) + " / 2"; };
+    c.langTitle = [this] { return ja() ? juce::String ("JA") : juce::String ("EN"); };
+    attachCommonHelp (help, c);
+    help.attach (newBtn, "NEW", u8 ("同じミッションで、別の素材・別のずれの課題に替えます。"), u8 ("Same mission, a different material and a different hidden offset."));
+    help.attach (sampleBtn, "SAMPLE", u8 ("自分の音声ファイル（素材フォルダ）を入力にします。"), u8 ("Use your own audio file from the sample folder as the input."));
+    help.attach (songBtn, "SOURCE", u8 ("いま入力になっている素材。SAMPLE のときはクリックで素材を選びます。"), u8 ("The material now used as the input. With SAMPLE, click to choose a file."));
+    help.attach (resetBtn, "RESET", u8 ("Integrated（全体）と最大値を測り直します。"), u8 ("Restart Integrated and the maximum values."));
+    help.attach (targetBtn, "TARGET", u8 ("履歴グラフと LOUDNESS の目標線。クリックで −14 / −16 / −23 LUFS を切り替えます。"), u8 ("Target line for the loudness bars and the history. Click to cycle −14 / −16 / −23 LUFS."));
+    help.attach (suggestBtn, "SUGGEST GAIN", u8 ("直近3秒の平均 VU を 0 VU に合わせるゲインを 0.5 dB 刻みで入れます。"), u8 ("Sets the gain that brings the last 3 s average to 0 VU (0.5 dB steps)."));
+    const char* rj[3] { "−18 dBFS を 0 VU にします（標準）。", "−14 dBFS を 0 VU にします。", "−20 dBFS を 0 VU にします。" };
+    const char* re[3] { "Make -18 dBFS read 0 VU (standard).", "Make -14 dBFS read 0 VU.", "Make -20 dBFS read 0 VU." };
+    const char* rt[3] { "VU 0 = -18", "VU 0 = -14", "VU 0 = -20" };
+    for (int i = 0; i < 3; ++i) help.attach (refBtns[i], rt[i], u8 (rj[i]), u8 (re[i]));
+    const char* oj[3] { "答え A。", "答え B。", "答え C。" };
+    for (int i = 0; i < 3; ++i) help.attach (optBtns[i], juce::String ("ANSWER ") + juce::String::charToString ((juce::juce_wchar) ('A' + i)), u8 ("この答えを選びます。選んだら JUDGE を押します。"), u8 ("Pick this answer, then press JUDGE."));
+    juce::ignoreUnused (oj);
+    help.attach (*gainKnob, "INPUT GAIN", u8 ("メーターの前に入るゲイン（−24〜+24 dB）。ダブルクリックで 0 dB に戻ります。"), u8 ("Gain in front of the meters (-24 to +24 dB). Double-click returns to 0 dB."));
+}
+
+void MeterBridgeView::paintGuide (juce::Graphics& g)
+{
+    drawPanel (g, judgeArea);
+    drawCaps (g, "GUIDE", { judgeArea.getX() + 16, judgeArea.getY() + 16, 100, 14 });
+    auto r = judgeArea.reduced (16, 0).withTrimmedTop (48).withTrimmedBottom (16);
+    g.setColour (col::sub); g.setFont (sans (12.0f));
+    g.drawFittedText (tr ("目安です。点数ではありません。", "A rule of thumb, not a score."), r.removeFromTop (18), juce::Justification::topLeft, 1);
+    r.removeFromTop (8);
+    bool any = false;
+    for (const auto& it : guide)
+    {
+        if (it.lamp != jpk::lab::Lamp::Yellow && it.lamp != jpk::lab::Lamp::Red) continue;
+        any = true;
+        auto row = r.removeFromTop (62);
+        const auto dot = row.removeFromLeft (22).removeFromTop (22).toFloat();
+        drawDot (g, dot.getCentreX(), dot.getCentreY(), 10.0f, jpk::lab::lampColour (it.lamp));
+        g.setColour (col::text); g.setFont (sans (13.0f, true));
+        g.drawText (it.name.get (false) + "  " + it.value, row.removeFromTop (20), juce::Justification::centredLeft, false);
+        g.setColour (col::sub); g.setFont (sans (12.0f));
+        g.drawFittedText (it.reason.get (ja()), row, juce::Justification::topLeft, 2);
+    }
+    if (! any)
+    {
+        const bool haveSignal = ! guide.empty() && guide[0].lamp != jpk::lab::Lamp::Off;
+        g.setColour (haveSignal ? col::text : col::sub); g.setFont (sans (14.0f));
+        g.drawFittedText (haveSignal ? tr ("気になる点はありません。", "Nothing stands out.") : tr ("再生すると表示されます（約3秒で安定）。", "Play to see the guide (settles in ~3 s)."), r.removeFromTop (44), juce::Justification::topLeft, 2);
+    }
 }
 
 juce::String MeterBridgeView::coachText (const jpk::lab::ScoreResult& sc) const
@@ -438,732 +709,209 @@ juce::String MeterBridgeView::coachText (const jpk::lab::ScoreResult& sc) const
     const auto& it = sc.items.front();
     const float e = it.error();
     if (m.metric == ms10::Metric::TruePeak && e > 0.0f && it.yours > -1.0f)
-        return tr ("−1 dBTP を超えています。Input Gain を少し下げて。", "Over −1 dBTP. Bring Input Gain down a little.");
-    return e > 0.0f ? tr ("目標より大きいです。Input Gain を下げます。", "Above the target. Turn Input Gain down.")
-                    : tr ("目標より小さいです。Input Gain を上げます。", "Below the target. Turn Input Gain up.");
+        return tr ("−1 dBTP を超えています。INPUT GAIN を少し下げて。", "Over −1 dBTP. Bring INPUT GAIN down a little.");
+    return e > 0.0f ? tr ("目標より大きいです。INPUT GAIN を下げます。", "Above the target. Turn INPUT GAIN down.")
+                    : tr ("目標より小さいです。INPUT GAIN を上げます。", "Below the target. Turn INPUT GAIN up.");
 }
 
-void MeterBridgeView::paintCard (juce::Graphics& g, juce::Rectangle<int> area)
+void MeterBridgeView::paintJudge (juce::Graphics& g)
 {
-    drawPanelSurface (g, area.toFloat(), kPanel, kGold);
+    drawPanel (g, judgeArea);
+    drawCaps (g, "JUDGE", { judgeArea.getX() + 16, judgeArea.getY() + 16, 100, 14 });
     const auto& m = mission();
     const bool j = ja();
-    auto r = area.reduced (14, 12);
-    drawEyebrow (g, r.removeFromTop (16), "LEARNING PATH");
-    auto titleRow = r.removeFromTop (26);
-    drawPill (g, titleRow.removeFromLeft (48).reduced (0, 2).toFloat(), m.code, kGold, uiFont (10.5f, true));
-    auto status = titleRow.removeFromRight (76);
-    const bool showStatus = m.kind == ms10::Kind::Gain ? (proc.isLiveScore() ? score.valid : proc.hasJudged) : (m.kind == ms10::Kind::Quiz && proc.hasJudged);
-    const auto& sc = m.kind == ms10::Kind::Gain ? shownScore() : proc.judged;
-    if (showStatus && sc.valid) drawPill (g, status.reduced (1, 4).toFloat(), sc.passed ? tr ("合格", "PASS") : tr ("もう一度", "RETRY"), sc.passed ? kPass : kAccent, uiFont (9.5f, true));
-    g.setColour (kText); g.setFont (uiFont (14.0f, true));
-    g.drawFittedText (m.title.get (j), r.removeFromTop (42), juce::Justification::topLeft, 2);
-
-    drawEyebrow (g, r.removeFromTop (16), "MISSION OBJECTIVE");
-    auto goal = r.removeFromTop (78).reduced (0, 2);
-    g.setColour (kAccent.withAlpha (0.10f)); g.fillRoundedRectangle (goal.toFloat(), 6.0f);
-    g.setColour (kAccent); g.fillRoundedRectangle (juce::Rectangle<float> ((float) goal.getX(), (float) goal.getY() + 5.0f, 3.0f, (float) goal.getHeight() - 10.0f), 1.5f);
-    g.setColour (kText); g.setFont (uiFont (11.0f, true));
-    g.drawFittedText (m.goal.get (j), goal.reduced (10, 5), juce::Justification::topLeft, 5);
-
-    drawEyebrow (g, r.removeFromTop (16), "PASS CRITERIA");
-    auto crit = r.removeFromTop (58).reduced (0, 2);
-    g.setColour (kGold.withAlpha (0.10f)); g.fillRoundedRectangle (crit.toFloat(), 6.0f);
-    g.setColour (kGold); g.setFont (uiFont (10.5f));
-    g.drawFittedText (criteriaText(), crit.reduced (9, 5), juce::Justification::topLeft, 4);
-
-    drawEyebrow (g, r.removeFromTop (16), "FIRST MOVE");
-    g.setColour (kText.withAlpha (0.88f)); g.setFont (uiFont (10.5f));
-    g.drawFittedText (m.how.get (j), r.removeFromTop (84), juce::Justification::topLeft, 6);
-
-    const float controlsY = (float) area.getBottom() - 292.0f;
-    if (proc.hints.opened > 0)
+    const bool hasBtn = judgeBtn.isVisible();
+    auto r = judgeArea.reduced (16, 0).withTrimmedTop (48).withTrimmedBottom (16 + (hasBtn || revealBtn.isVisible() ? dim::btnH + 12 : 0));
+    auto note = [&] (const juce::String& t, juce::Colour c = col::text) { drawLines (g, t, r, sans (14.0f), c, 9, 1.4f); };
+    if (m.kind == ms10::Kind::Free) { note (m.explain.get (j) + "\n\n" + m.hints[0].get (j) + "\n" + m.hints[1].get (j)); return; }
+    auto reveal = [&] (const juce::String& t)
     {
-        juce::String h;
-        const float need = proc.neededGain();
-        for (int i = 0; i < std::min (proc.hints.opened, (int) m.hints.size()); ++i)
-        {
-            juce::String t = m.hints[(size_t) i].get (j);
-            t = t.replace ("{v}", std::isfinite (need) ? gainText (need) : tr ("（▶ で再生すると計算します）", "(shown once the material plays)"));
-            h << tr ("ヒント", "HINT ") << juce::String (i + 1) << "  " << t << "\n";
-        }
-        auto hint = juce::Rectangle<int> (r.getX(), r.getY(), r.getWidth(), (int) controlsY - 6 - r.getY()).reduced (0, 2);
-        g.setColour (kHint.withAlpha (0.10f)); g.fillRoundedRectangle (hint.toFloat(), 5.0f);
-        juce::Graphics::ScopedSaveState ss (g);
-        g.reduceClipRegion (hint);
-        juce::AttributedString as; as.append (h.trimEnd(), uiFont (9.5f), kHint); as.setWordWrap (juce::AttributedString::byWord);
-        as.draw (g, hint.reduced (8, 4).toFloat());
-    }
-
-    g.setColour (kLine.brighter (0.25f)); g.drawHorizontalLine ((int) controlsY, (float) area.getX() + 12.0f, (float) area.getRight() - 12.0f);
-    drawEyebrow (g, juce::Rectangle<int> (area.getX() + 14, (int) controlsY + 8, 200, 16), "AUDIO SOURCE");
-    drawEyebrow (g, juce::Rectangle<int> (area.getX() + 14, (int) controlsY + 92, 200, 16), "METER SETUP");
-    g.setColour (kMuted); g.setFont (uiFont (10.0f, true));
-    g.drawText ("VU 0 =", juce::Rectangle<int> (area.getX() + 14, refBtns[0].getY(), 62, refBtns[0].getHeight()), juce::Justification::centredLeft);
-    if (m.kind == ms10::Kind::Quiz)
-    {
-        static const char* sj[] { "テスト信号：サイン 1 kHz", "テスト信号：バースト", "テスト信号：ピンクノイズ", "テスト信号：ビート", "テスト信号：サンプル間ピーク" };
-        static const char* se[] { "Test signal: sine 1 kHz", "Test signal: tone bursts", "Test signal: pink noise", "Test signal: beat", "Test signal: inter-sample peak" };
-        g.setColour (kGold); g.setFont (uiFont (9.5f));
-        g.drawText (u8 (j ? sj[juce::jlimit (0, 4, m.signal)] : se[juce::jlimit (0, 4, m.signal)]),
-                    juce::Rectangle<int> (area.getX() + 14, sourceBox.getBottom() + 4, area.getWidth() - 28, 22), juce::Justification::centredLeft);
-    }
-    else if ((int) param (mid::source) == 1)
-    {
-        g.setColour (kGold); g.setFont (uiFont (9.5f));
-        const int st = proc.getChallenge().stem;
-        g.drawText (tr ("Demo の素材：", "Demo material: ") + u8 (ms10::stemName (st, j)) + (st >= 0 ? " (" + juce::String (StemSynth::variationShort ((int) (proc.getChallenge().seed % 5u))) + ")" : juce::String()),
-                    juce::Rectangle<int> (area.getX() + 14, sourceBox.getBottom() + 4, area.getWidth() - 28, 22), juce::Justification::centredLeft);
-    }
-
-    const int total = ms10::numMissions() - 1;   // free practice is not counted
-    int passed = 0;
-    for (int i = 0; i < ms10::numMissions(); ++i) if (ms10::missionAt (i).kind != ms10::Kind::Free && proc.getProgress().isPassed (ms10::missionAt (i).code)) ++passed;
-    auto label = juce::Rectangle<int> (area.getX() + 14, area.getBottom() - 34, area.getWidth() - 28, 12);
-    g.setColour (kMuted); g.setFont (uiFont (9.5f, true));
-    g.drawText ("COURSE PROGRESS", label.removeFromLeft (label.getWidth() - 42), juce::Justification::centredLeft);
-    g.drawText (juce::String (passed) + " / " + juce::String (total), label, juce::Justification::centredRight);
-    auto bar = juce::Rectangle<float> ((float) area.getX() + 14.0f, (float) area.getBottom() - 18.0f, (float) area.getWidth() - 28.0f, 6.0f);
-    g.setColour (kLine); g.fillRoundedRectangle (bar, 2.0f);
-    g.setColour (kPass); g.fillRoundedRectangle (bar.withWidth (bar.getWidth() * (float) passed / (float) total), 2.0f);
-}
-
-void MeterBridgeView::paintTools (juce::Graphics& g, juce::Rectangle<int> area)
-{
-    drawPanelSurface (g, area.toFloat(), kPanel, kAccent);
-    const auto& m = mission();
-    const bool j = ja();
-    auto r = area.reduced (16, 10);
-    g.setColour (kText); g.setFont (uiFont (11.5f, true));
-    if (proc.isMyMix())
-    {
-        g.drawText (tr ("ゲインの道具（ダブルクリックで 0 dB）", "Gain tool (double-click = 0 dB)"), r.removeFromTop (20), juce::Justification::centredLeft);
-        auto info = r.withTrimmedLeft (170).reduced (10, 4);
-        const auto row = [&] (const juce::String& name, float v, juce::Colour c)
-        {
-            auto line = info.removeFromTop (26);
-            g.setColour (kMuted); g.setFont (uiFont (10.5f));
-            g.drawText (name, line.removeFromLeft (190), juce::Justification::centredLeft);
-            g.setColour (c); g.setFont (monoFont (17.0f, true));
-            g.drawText (v > -150.0f ? num (v, 1, true) + " VU" : u8 ("—"), line, juce::Justification::centredLeft);
-        };
-        row (tr ("入力の平均 VU（ゲイン前）", "Input average VU (before gain)"), pre.vu > -150.0f && pre.valid ? pre.vu : -200.0f, kClean);
-        row (tr ("出力の平均 VU（ゲイン後）", "Output average VU (after gain)"), post.vu > -150.0f && post.valid ? post.vu : -200.0f, kAccent);
-        g.setColour (kMuted); g.setFont (uiFont (9.5f));
-        g.drawFittedText (tr ("平均は直近3秒。VU の基準は左の「VU 0 =」で切り替えます。", "Average over the last 3 s. Switch the VU reference at left (VU 0 =)."), info.removeFromBottom (34), juce::Justification::topLeft, 2);
-        return;
-    }
-    if (m.kind == ms10::Kind::Quiz)
-    {
-        g.drawText (tr ("予想する（ボタンで選んでから［判定する］）", "Predict (choose, then press Judge)"), r.removeFromTop (20), juce::Justification::centredLeft);
-        r.removeFromTop (6);
-        g.setColour (kGold); g.setFont (uiFont (14.0f, true));
-        g.drawFittedText (m.question.get (j), r.removeFromTop (48), juce::Justification::centredLeft, 2);
-        return;
-    }
-    g.drawText (m.kind == ms10::Kind::Free ? tr ("ゲイン（ダブルクリックで 0 dB）", "Gain (double-click = 0 dB)")
-                                           : tr ("ゲインの道具（ダブルクリックで 0 dB）", "Gain tool (double-click = 0 dB)"), r.removeFromTop (20), juce::Justification::centredLeft);
-    auto info = r.withTrimmedLeft (170).reduced (10, 4);
-    if (m.kind == ms10::Kind::Free)
-    {
-        g.setColour (kText.withAlpha (0.88f)); g.setFont (uiFont (11.0f));
-        g.drawFittedText (tr ("Input Gain は、メーターの前に入るゲイン（トリム）です。0 dB なら音は変わりません。\nトラックに挿してゲイン調整に、マスターに挿してラウドネスの確認に使えます。",
-                              "Input Gain is a trim in front of the meters. At 0 dB the sound is unchanged.\nUse it as a gain trim on tracks, or for loudness checks on the master."),
-                          info, juce::Justification::topLeft, 5);
-        return;
-    }
-    g.setColour (kMuted); g.setFont (uiFont (10.5f, true));
-    g.drawText (tr ("見るメーター", "Watch"), info.removeFromTop (18), juce::Justification::centredLeft);
-    g.setColour (kGold); g.setFont (uiFont (15.0f, true));
-    g.drawText (u8 (ms10::metricName (m.metric, j)) + tr ("　目標 ", "   target ") + num (m.target, 1) + " " + ms10::metricUnit (m.metric),
-                info.removeFromTop (28), juce::Justification::centredLeft);
-    info.removeFromTop (8);
-    const auto row = [&] (const juce::String& name, float v, juce::Colour c)
-    {
-        auto line = info.removeFromTop (26);
-        g.setColour (kMuted); g.setFont (uiFont (10.5f));
-        g.drawText (name, line.removeFromLeft (190), juce::Justification::centredLeft);
-        g.setColour (c); g.setFont (monoFont (17.0f, true));
-        g.drawText (num (v, 1) + " " + ms10::metricUnit (m.metric), line, juce::Justification::centredLeft);
+        drawLines (g, t, r, sans (12.0f), col::sub, 9, 1.4f);
     };
-    row (tr ("課題（ゲイン前）", "Problem (before gain)"), pre.valid || pre.peak > -150 ? MeterBridgeProcessor::metricValue (pre, m.metric) : -200.0f, kDirty);
-    row (tr ("あなた（ゲイン後）", "Yours (after gain)"), post.valid || post.peak > -150 ? MeterBridgeProcessor::metricValue (post, m.metric) : -200.0f, kAccent);
-    g.setColour (kMuted); g.setFont (uiFont (9.5f));
-    g.drawFittedText (tr ("値は計測窓の中の平均（VU・LUFS）と最大（Peak・True Peak）。窓は Demo ならループ1周（約4〜6秒）、それ以外は3秒。ゲインを回したら窓の長さだけ待って読みます。",
-                          "Values: average (VU, LUFS) and maximum (Peak, true peak) over the window: one Demo loop (about 4–6 s), otherwise 3 s. After turning the gain, wait that long."),
-                      info, juce::Justification::topLeft, 2);
-}
-
-juce::StringArray MeterBridgeView::nowLines() const
-{
-    const int f = mission().show;
-    juce::StringArray lines;
-    auto vuDb = [] (double v) { return v > 1e-4 ? 20.0 * std::log10 (v) : -200.0; };
-    const double peakNow = std::max (hPeak[0], hPeak[1]), rmsNow = std::max (s.rms[0], s.rms[1]);
-    auto add = [&] (const char* name, const juce::String& v, const char* unit) { lines.add (juce::String (name).paddedRight (' ', 11) + v + " " + unit); };
-    if (f & ms10::ShowVU)    add ("VU", num (std::max (vuDb (s.vu[0]), vuDb (s.vu[1])), 1, true), "VU");
-    if (f & ms10::ShowPeak)  add ("Peak", num (peakNow), "dBFS");
-    if (f & ms10::ShowTP)    add ("True peak", num (std::max (hTP[0], hTP[1])), "dBTP");
-    if (f & ms10::ShowPPM)   add ("PPM", num (std::max (s.ppm[0], s.ppm[1])), "dBFS");
-    if (f & ms10::ShowRMS)   add ("RMS", num (rmsNow), "dBFS");
-    if (f & ms10::ShowM)     add ("M", num (s.M), "LUFS");
-    if (f & ms10::ShowS)     add ("S", num (s.S), "LUFS");
-    if (f & ms10::ShowI)     add ("I", num (s.I), "LUFS");
-    if (f & ms10::ShowLRA)   add ("LRA", num (s.LRA), "LU");
-    if (f & ms10::ShowPLR)   add ("PLR", num ((s.I > -150 && s.maxTP > -150) ? s.maxTP - s.I : -200), "dB");
-    if (f & ms10::ShowCrest) add ("Crest", num ((peakNow > -150 && rmsNow > -150) ? peakNow - rmsNow : -200), "dB");
-    return lines;
-}
-
-void MeterBridgeView::paintMeters (juce::Graphics& g, juce::Rectangle<int> area)
-{
-    drawPanelSurface (g, area.toFloat(), kPanel, kAccent);
-    const auto& m = mission();
-    auto r = area.reduced (14, 10);
-    g.setColour (kGold); g.setFont (uiFont (12.0f, true));
-    g.drawText (tr ("メーター", "METERS"), r.removeFromTop (22), juce::Justification::centredLeft);
-    if (m.kind != ms10::Kind::Gain)
-    {
-        g.setColour (kMuted); g.setFont (uiFont (10.0f, true));
-        g.drawText (proc.isMyMix() ? tr ("いまの値（出力）", "Now (output)") : tr ("今（このミッションで見る値）", "Now (values for this mission)"), r.removeFromTop (20), juce::Justification::centredLeft);
-        r.removeFromTop (4);
-        g.setColour (kText); g.setFont (monoFont (13.0f));
-        for (const auto& l : nowLines()) g.drawText (l, r.removeFromTop (22), juce::Justification::centredLeft);
-        if (s.burst >= 0)
-        {
-            static const char* b[] = { "5 ms", "10 ms", "50 ms", "300 ms", "1000 ms" };
-            g.setColour (kGold); g.setFont (uiFont (11.0f, true));
-            g.drawText (tr ("いまのバースト：", "Current burst: ") + b[juce::jlimit (0, 4, s.burst)], r.removeFromTop (26), juce::Justification::centredLeft);
-        }
-        if (m.kind == ms10::Kind::Quiz && ! proc.isPlaying())
-        {
-            g.setColour (kMuted); g.setFont (uiFont (10.0f));
-            g.drawFittedText (tr ("左の ▶ でテスト信号を流すと計測します。", "Press ▶ on the left to play the test signal."), r.removeFromTop (40), juce::Justification::topLeft, 2);
-        }
-        return;
-    }
-    // table: target / problem (before gain) / yours (after gain)
-    const int c0 = 104, cw = (r.getWidth() - c0) / 3;
-    auto head = r.removeFromTop (20);
-    head.removeFromLeft (c0);
-    g.setFont (uiFont (9.5f, true));
-    g.setColour (kClean); g.drawText (tr ("目標", "Target"), head.removeFromLeft (cw), juce::Justification::centred);
-    g.setColour (kDirty); g.drawText (tr ("ゲイン前", "Before"), head.removeFromLeft (cw), juce::Justification::centred);
-    g.setColour (kAccent); g.drawText (tr ("ゲイン後", "After"), head.removeFromLeft (cw), juce::Justification::centred);
-    struct Row { const char* ja; const char* en; ms10::Metric k; };
-    const Row rows[] { { "VU 平均", "VU avg", ms10::Metric::VU }, { "Peak 最大", "Peak max", ms10::Metric::Peak },
-                       { "LUFS S", "LUFS S", ms10::Metric::LufsS }, { "TP 最大", "TP max", ms10::Metric::TruePeak } };
-    for (const auto& row : rows)
-    {
-        const bool focus = row.k == m.metric;
-        auto line = r.removeFromTop (30).reduced (0, 2);
-        g.setColour (focus ? kGold : kText); g.setFont (uiFont (10.0f, focus));
-        g.drawText (tr (row.ja, row.en), line.removeFromLeft (c0), juce::Justification::centredLeft);
-        const juce::Colour cols[3] { kClean, kDirty, kAccent };
-        const float vals[3] { focus ? m.target : -999.0f, MeterBridgeProcessor::metricValue (pre, row.k), MeterBridgeProcessor::metricValue (post, row.k) };
-        for (int k = 0; k < 3; ++k)
-        {
-            auto cell = line.removeFromLeft (cw).reduced (2, 0);
-            g.setColour (cols[k].withAlpha (focus ? 0.40f : 0.18f)); g.fillRoundedRectangle (cell.toFloat(), 3.0f);
-            g.setColour (kText); g.setFont (monoFont (12.0f, focus));
-            g.drawText (num (vals[k], 1), cell, juce::Justification::centred);
-        }
-    }
-    r.removeFromTop (6);
-    g.setColour (kMuted); g.setFont (uiFont (9.0f));
-    g.drawFittedText (tr ("計測窓 ", "Window ") + juce::String (proc.scoreWindowSec(), 1) + tr (" 秒。VU は基準 ", " s. VU re ") + num (vuRefDb ((int) param (mid::vuRef)), 0)
-                      + tr (" dBFS = 0 VU。", " dBFS = 0 VU.") + tr ("  Input Gain：", "  Input Gain: ") + num (param (mid::gain), 1, true) + " dB",
-                      r.removeFromTop (34), juce::Justification::topLeft, 2);
-}
-
-void MeterBridgeView::paintMyMixCard (juce::Graphics& g, juce::Rectangle<int> area)
-{
-    drawPanelSurface (g, area.toFloat(), kPanel, kAccent);
-    const bool j = ja();
-    auto r = area.reduced (14, 12);
-    drawEyebrow (g, r.removeFromTop (16), "MY MIX");
-    auto titleRow = r.removeFromTop (26);
-    drawPill (g, titleRow.removeFromLeft (56).reduced (0, 2).toFloat(), "MSN010", kAccent, uiFont (10.5f, true));
-    g.setColour (kText); g.setFont (uiFont (14.0f, true));
-    g.drawText (tr ("自分の曲の入力レベル", "Input level of your track"), titleRow.withTrimmedLeft (6), juce::Justification::centredLeft);
-    g.setColour (kText.withAlpha (0.88f)); g.setFont (uiFont (10.5f));
-    g.drawFittedText (tr ("DAW の入力をメーターで測り、Input Gain で整えます。点数や判定はありません。最初に挿して、ここでレベルを決めます。",
-                          "Meters the DAW input and trims it with Input Gain. No score, no judging. Insert it first and set the level here."),
-                      r.removeFromTop (70), juce::Justification::topLeft, 5);
-    drawEyebrow (g, r.removeFromTop (16), "CHECKPOINTS");
-    for (const auto& it : guide)
-    {
-        auto row = r.removeFromTop (34);
-        auto dot = row.removeFromLeft (22).withSizeKeepingCentre (12, 12).toFloat();
-        g.setColour (jpk::lab::lampColour (it.lamp)); g.fillEllipse (dot);
-        g.setColour (kText); g.setFont (uiFont (10.5f));
-        auto vr = row.removeFromRight (104);
-        g.drawText (it.name.get (j), row, juce::Justification::centredLeft);
-        g.setColour (kMuted); g.setFont (uiFont (9.5f)); g.drawText (it.value.isEmpty() ? u8 ("—") : it.value, vr, juce::Justification::centredRight);
-    }
-    const float controlsY = (float) area.getBottom() - 292.0f;
-    g.setColour (kLine.brighter (0.25f)); g.drawHorizontalLine ((int) controlsY, (float) area.getX() + 12.0f, (float) area.getRight() - 12.0f);
-    drawEyebrow (g, juce::Rectangle<int> (area.getX() + 14, (int) controlsY + 8, 200, 16), "INPUT");
-    g.setColour (kMuted); g.setFont (uiFont (10.0f));
-    g.drawFittedText (tr ("入力は DAW のトラックに固定です。", "The input is the DAW track."), juce::Rectangle<int> (area.getX() + 14, (int) controlsY + 30, area.getWidth() - 28, 40), juce::Justification::topLeft, 2);
-    drawEyebrow (g, juce::Rectangle<int> (area.getX() + 14, (int) controlsY + 92, 200, 16), "METER SETUP");
-    g.setColour (kMuted); g.setFont (uiFont (10.0f, true));
-    g.drawText ("VU 0 =", juce::Rectangle<int> (area.getX() + 14, refBtns[0].getY(), 62, refBtns[0].getHeight()), juce::Justification::centredLeft);
-}
-
-void MeterBridgeView::paintGuide (juce::Graphics& g, juce::Rectangle<int> area)
-{
-    drawPanelSurface (g, area.toFloat(), kPanel, kGold);
-    auto r = area.reduced (14, 10);
-    g.setColour (kGold); g.setFont (uiFont (12.0f, true));
-    g.drawText (tr ("ガイド", "GUIDE"), r.removeFromTop (24), juce::Justification::centredLeft);
-    g.setColour (kMuted); g.setFont (uiFont (9.5f));
-    g.drawFittedText (tr ("目安です。点数ではありません。", "A rule of thumb, not a score."), r.removeFromTop (18), juce::Justification::topLeft, 1);
-    r.removeFromTop (6);
-    bool any = false;
-    for (const auto& it : guide)
-    {
-        if (it.lamp != jpk::lab::Lamp::Yellow && it.lamp != jpk::lab::Lamp::Red) continue;
-        any = true;
-        auto row = r.removeFromTop (58);
-        auto dot = row.removeFromLeft (22).removeFromTop (22).withSizeKeepingCentre (12, 12).toFloat();
-        g.setColour (jpk::lab::lampColour (it.lamp)); g.fillEllipse (dot);
-        g.setColour (kText); g.setFont (uiFont (10.5f, true));
-        g.drawText (it.name.get (ja()) + "  " + it.value, row.removeFromTop (20), juce::Justification::centredLeft);
-        g.setColour (kText.withAlpha (0.88f)); g.setFont (uiFont (10.0f));
-        g.drawFittedText (it.reason.get (ja()), row, juce::Justification::topLeft, 2);
-    }
-    if (! any)
-    {
-        const bool haveSignal = ! guide.empty() && guide[0].lamp != jpk::lab::Lamp::Off;
-        g.setColour (haveSignal ? kPass : kMuted); g.setFont (uiFont (11.0f));
-        g.drawFittedText (haveSignal ? tr ("気になる点はありません。", "Nothing stands out.") : tr ("再生すると表示されます（約3秒で安定）。", "Play to see the guide (settles in ~3 s)."), r.removeFromTop (40), juce::Justification::topLeft, 2);
-    }
-}
-
-void MeterBridgeView::paintResult (juce::Graphics& g, juce::Rectangle<int> area)
-{
-    drawPanelSurface (g, area.toFloat(), kPanel, kGold);
-    const auto& m = mission();
-    const bool j = ja();
-    auto r = area.reduced (14, 10);
-    auto head = r.removeFromTop (24);
-    g.setColour (kGold); g.setFont (uiFont (12.0f, true));
-    g.drawText (tr ("判定", "RESULT"), head, juce::Justification::centredLeft);
-    r.removeFromTop (44);   // Judge / Reveal
-    if (m.kind == ms10::Kind::Free)
-    {
-        g.setColour (kText.withAlpha (0.9f)); g.setFont (uiFont (11.0f));
-        g.drawFittedText (m.explain.get (j) + "\n\n" + m.hints[0].get (j) + "\n" + m.hints[1].get (j), r, juce::Justification::topLeft, 10);
-        return;
-    }
     if (m.kind == ms10::Kind::Quiz)
     {
         if (proc.hasJudged && ! proc.judgedStale)
         {
             const bool ok = proc.judged.passed;
-            g.setColour (ok ? kPass : kWarn); g.setFont (uiFont (13.0f, true));
-            g.drawText (ok ? tr ("正解 ✓", "Correct ✓") : tr ("ちがいます", "Not quite"), head.withTrimmedRight (0), juce::Justification::centredRight);
-            g.setColour (ok ? kPass : kText.withAlpha (0.9f)); g.setFont (uiFont (10.5f));
-            g.drawFittedText (ok ? tr ("解説：", "Why: ") + m.explain.get (j)
-                                 : tr ("もう一度テスト信号を流して、光っている番号のメーターをよく見ましょう。別の答えを選んで、もう一度［判定する］。",
-                                       "Play the test signal again and watch the highlighted meters. Choose another answer and press Judge again."),
-                              r.removeFromTop (130), juce::Justification::topLeft, 7);
+            g.setColour (ok ? col::text : col::target); g.setFont (mono (26.0f, true));
+            g.drawText (ok ? u8 ("\xe2\x9c\x93 CORRECT") : juce::String ("RETRY"), r.removeFromTop (34), juce::Justification::centredLeft, false);
+            auto body = r.removeFromTop (proc.revealed ? 70 : r.getHeight());
+            drawLines (g, ok ? tr ("解説：", "Why: ") + m.explain.get (j)
+                             : tr ("もう一度テスト信号を流して、光っているメーターをよく見ましょう。別の答えを選んで、もう一度 JUDGE。",
+                                  "Play the test signal again and watch the highlighted meters. Choose another answer and press JUDGE again."),
+                       body, sans (13.0f), col::text, 9, 1.4f);
         }
         else
-        {
-            g.setColour (kText.withAlpha (0.9f)); g.setFont (uiFont (11.0f));
-            g.drawFittedText (proc.quizChoice < 0 ? tr ("テスト信号を聴いてメーターを見たら、下の予想から1つ選んで［判定する］を押してください。", "Watch the meters with the test signal, choose one answer below, then press Judge.")
-                                                  : tr ("選んだ答え：", "Your answer: ") + juce::String::charToString ((juce::juce_wchar) ('A' + proc.quizChoice)) + tr ("。［判定する］を押してください。", ". Press Judge."),
-                              r.removeFromTop (70), juce::Justification::topLeft, 4);
-        }
-        if (proc.revealed)
-        {
-            auto box = r.removeFromTop (150).reduced (0, 4);
-            g.setColour (kHint.withAlpha (0.10f)); g.fillRoundedRectangle (box.toFloat(), 5.0f);
-            g.setColour (kHint); g.setFont (uiFont (10.5f));
-            g.drawFittedText (tr ("答え合わせ：", "Reveal: ") + juce::String::charToString ((juce::juce_wchar) ('A' + m.correct)) + "  " + m.options[(size_t) m.correct].get (j) + "\n" + m.explain.get (j),
-                              box.reduced (8, 5), juce::Justification::topLeft, 8);
-        }
+            note (proc.quizChoice < 0 ? tr ("テスト信号を流してメーターを見たら、予想を1つ選んで JUDGE を押してください。", "Play the test signal, watch the meters, choose one answer, then press JUDGE.")
+                                      : tr ("選んだ答え：", "Your answer: ") + juce::String::charToString ((juce::juce_wchar) ('A' + proc.quizChoice)) + tr ("。JUDGE を押してください。", ". Press JUDGE."), col::sub);
+        if (proc.revealed) reveal (tr ("答え合わせ：", "Answer: ") + juce::String::charToString ((juce::juce_wchar) ('A' + m.correct)) + "  " + m.options[(size_t) m.correct].get (j) + "\n" + m.explain.get (j));
         return;
     }
-    // gain
     const bool live = proc.isLiveScore();
-    if (! live && proc.judgePendingAt > 0.0)
-    {
-        g.setColour (kGold); g.setFont (uiFont (11.0f, true));
-        g.drawFittedText (tr ("判定中…（計測窓が落ち着くまでお待ちください）", "Judging… (waiting for the window to settle)"), r.removeFromTop (40), juce::Justification::topLeft, 2);
-        return;
-    }
+    if (! live && proc.judgePendingAt > 0.0) { note (tr ("判定中…（計測窓が落ち着くまでお待ちください）", "Judging... (waiting for the window to settle)"), col::target); return; }
     if (! score.valid)
     {
         const bool sounding = proc.internalSource() ? proc.isPlaying() : (pre.peak > -150.0f);
-        g.setColour (kMuted); g.setFont (uiFont (11.0f));
-        g.drawFittedText (sounding ? tr ("計測中…（", "Measuring… (") + juce::String (proc.scoreWindowSec(), 1) + tr (" 秒の窓がたまると判定できます）", " s window filling up)")
-                                   : (proc.internalSource() ? tr ("▶ で再生すると判定できます（計測窓の長さで安定）。", "Press ▶: judging needs sound (settles after one window).")
-                                                            : tr ("DAW を再生すると判定できます（約3秒で安定）。", "Play the DAW: judging needs sound (settles in ~3 s).")),
-                          r.removeFromTop (50), juce::Justification::topLeft, 3);
+        note (sounding ? tr ("計測中…（", "Measuring... (") + juce::String (proc.scoreWindowSec(), 1) + tr (" 秒の窓がたまると判定できます）", " s window filling up)")
+                       : (proc.internalSource() ? tr ("PLAY を押すと判定できます。", "Press PLAY: judging needs sound.")
+                                                : tr ("DAW を再生すると判定できます（約3秒で安定）。", "Play the DAW: judging needs sound (settles in ~3 s).")), col::sub);
     }
-    else if (! live && ! proc.hasJudged)
-    {
-        g.setColour (kText.withAlpha (0.9f)); g.setFont (uiFont (11.0f));
-        g.drawFittedText (tr ("メーターを見て Input Gain を合わせたら［判定する］を押してください。\n\n（いつも点数を見ながら練習したいときは「点数を常に表示」をオンに）",
-                              "When the meter is on target, press Judge.\n\n(To practise with the score always visible, switch on \"Always show score\".)"),
-                          r.removeFromTop (110), juce::Justification::topLeft, 6);
-    }
+    else if (! live && ! proc.hasJudged) { note (tr ("メーターを見て INPUT GAIN を合わせたら JUDGE を押します。いつも点数を見たいときは LIVE SCORE をオンに。", "When the meter is on target, press JUDGE. To keep the score visible, switch on LIVE SCORE.")); }
     else
     {
         const auto& sc = shownScore();
         if (! live && proc.judgedStale)
         {
-            g.setColour (kGold); g.setFont (uiFont (10.5f, true));
-            g.drawFittedText (tr ("ゲインを変えました。もう一度［判定する］を押してください（下は前回の判定）。", "Gain changed. Press Judge again (below: the last judgement)."), r.removeFromTop (34), juce::Justification::topLeft, 2);
+            g.setColour (col::target); g.setFont (sans (12.0f));
+            g.drawFittedText (tr ("ゲインを変えました。もう一度 JUDGE を押してください（下は前回）。", "Gain changed. Press JUDGE again (below: the last one)."), r.removeFromTop (34), juce::Justification::topLeft, 2);
         }
-        g.setColour (sc.passed ? kPass : kAccent); g.setFont (uiFont (13.0f, true));
-        g.drawText ((sc.passed ? tr ("合格 ✓  ", "PASS ✓  ") : (live ? tr ("まだ  ", "Not yet  ") : tr ("不合格  ", "Fail  "))) + juce::String (juce::roundToInt (sc.score)) + tr (" 点", " pts"),
-                    head.withTrimmedRight (158), juce::Justification::centredRight);
+        g.setColour (sc.passed ? col::text : col::target); g.setFont (mono (26.0f, true));
+        g.drawText ((sc.passed ? u8 ("\xe2\x9c\x93 PASS ") : juce::String ("RETRY ")) + juce::String (juce::roundToInt (sc.score)) + " / 100", r.removeFromTop (34), juce::Justification::centredLeft, false);
         for (const auto& it : sc.items)
         {
-            auto row = r.removeFromTop (44);
-            g.setColour (kText); g.setFont (uiFont (10.0f));
-            g.drawText (it.name.get (j), row.removeFromTop (18), juce::Justification::centredLeft);
-            auto bar = row.removeFromTop (14).reduced (0, 3).toFloat();
-            g.setColour (kLine); g.fillRoundedRectangle (bar, 2.0f);
+            auto row = r.removeFromTop (40);
+            g.setColour (col::text); g.setFont (sans (12.0f));
+            g.drawFittedText (it.name.get (false), row.removeFromTop (16), juce::Justification::centredLeft, 1, 0.9f);
+            auto bar = row.removeFromTop (8).toFloat();
+            g.setColour (col::ring); g.fillRect (bar);
             const float cx = bar.getCentreX(), half = bar.getWidth() * 0.5f;
             const float e = juce::jlimit (-2.5f, 2.5f, it.error() / it.tolerance);
-            g.setColour (it.ok() ? kPass : kWarn);
+            g.setColour (it.ok() ? col::data : col::target);
             g.fillRect (juce::Rectangle<float>::leftTopRightBottom (std::min (cx, cx + e / 2.5f * half), bar.getY(), std::max (cx, cx + e / 2.5f * half) + 1.0f, bar.getBottom()));
-            g.setColour (kGold);
-            g.drawVerticalLine ((int) (cx - half / 2.5f), bar.getY() - 2.0f, bar.getBottom() + 2.0f);
-            g.drawVerticalLine ((int) (cx + half / 2.5f), bar.getY() - 2.0f, bar.getBottom() + 2.0f);
-            g.setColour (kText); g.drawVerticalLine ((int) cx, bar.getY() - 3.0f, bar.getBottom() + 3.0f);
-            g.setColour (kMuted); g.setFont (uiFont (9.5f));
-            g.drawText (tr ("目標 ", "Target ") + num (it.reference, 1) + tr ("  あなた ", "  Yours ") + num (it.yours, 1) + tr ("  許容 ±", "  Tol ±") + juce::String (it.tolerance, 1),
-                        row, juce::Justification::centredLeft);
+            g.setColour (col::target);
+            g.fillRect (cx - half / 2.5f, bar.getY() - 2.0f, 1.0f, bar.getHeight() + 4.0f); g.fillRect (cx + half / 2.5f, bar.getY() - 2.0f, 1.0f, bar.getHeight() + 4.0f);
+            g.setColour (col::text); g.fillRect (cx - 0.5f, bar.getY() - 3.0f, 1.0f, bar.getHeight() + 6.0f);
+            g.setColour (col::sub); g.setFont (mono (11.0f));
+            g.drawText ("TARGET " + juce::String (it.reference, 1) + "  YOURS " + juce::String (it.yours, 1) + u8 ("  TOL \xc2\xb1") + juce::String (it.tolerance, 1), row, juce::Justification::centredLeft, false);
         }
-        r.removeFromTop (8);
-        g.setColour (sc.passed ? kPass : kText.withAlpha (0.9f)); g.setFont (uiFont (10.5f));
-        g.drawFittedText (coachText (sc), r.removeFromTop (110), juce::Justification::topLeft, 6);
+        r.removeFromTop (6);
+        if (! proc.revealed) drawLines (g, coachText (sc), r.removeFromTop (juce::jmin (r.getHeight(), 110)), sans (12.0f), sc.passed ? col::text : col::sub, 5, 1.4f);
     }
     if (proc.revealed)
     {
-        const auto& c = proc.getChallenge();
-        auto box = r.removeFromTop (96).reduced (0, 4);
-        g.setColour (kHint.withAlpha (0.10f)); g.fillRoundedRectangle (box.toFloat(), 5.0f);
-        g.setColour (kHint); g.setFont (uiFont (10.5f));
         const float need = proc.neededGain();
-        g.drawFittedText (tr ("答え合わせ：素材は ", "Reveal: the material came in ") + num (c.hiddenDb, 1, true) + tr (" dB ずれて入っていました。\n目標に合う Input Gain：", " dB off.\nInput Gain that hits the target: ")
-                          + gainText (need) + tr ("\n（素材の音量は場所によって違うので、メーターで最後に確かめます）", "\n(Material varies over time, so confirm on the meter.)"),
-                          box.reduced (8, 5), juce::Justification::topLeft, 6);
+        reveal (tr ("答え合わせ：素材は ", "Answer: the material came in ") + num (proc.getChallenge().hiddenDb, 1, true) + tr (" dB ずれて入っていました。\n目標に合う INPUT GAIN：", " dB off.\nINPUT GAIN that hits the target: ") + gainText (need)
+                + tr ("\n（素材の音量は場所によって違うので、メーターで最後に確かめます）", "\n(The material varies over time, so confirm on the meter.)"));
     }
-}
-
-//==============================================================================
-// Meter bridge (same meters and constants as Meter Bridge Lab 1.0, redrawn in the series colours)
-void MeterBridgeView::drawBadge (juce::Graphics& g, juce::Point<float> c, int n, bool active) const
-{
-    const float r = 8.5f;
-    if (active) { g.setColour (kGold); g.fillEllipse (c.x - r, c.y - r, 2 * r, 2 * r); g.setColour (kBg); }
-    else { g.setColour (kGold.withAlpha (0.45f)); g.drawEllipse (c.x - r, c.y - r, 2 * r, 2 * r, 1.2f); }
-    g.setFont (monoFont (10.0f, true));
-    g.drawText (juce::String (n), juce::Rectangle<float> (c.x - r, c.y - r, 2 * r, 2 * r), juce::Justification::centred);
-}
-
-void MeterBridgeView::drawPanel (juce::Graphics& g, juce::Rectangle<int> r, const juce::String& title, int badge) const
-{
-    const bool on = badge > 0 && badgeActive (badge);
-    g.setColour (kPanel); g.fillRoundedRectangle (r.toFloat(), 8.0f);
-    g.setColour (on ? kGold.withAlpha (0.7f) : kLine.brighter (0.12f));
-    g.drawRoundedRectangle (r.toFloat().reduced (0.5f), 8.0f, on ? 1.4f : 1.0f);
-    int x = r.getX() + 12;
-    if (badge > 0) { drawBadge (g, { (float) x + 7, (float) r.getY() + 15 }, badge, on); x += 22; }
-    g.setColour (kMuted); g.setFont (monoFont (10.0f, true));
-    g.drawText (title, x, r.getY() + 7, r.getWidth() - 24, 16, juce::Justification::centredLeft);
-}
-
-void MeterBridgeView::drawVU (juce::Graphics& g, juce::Rectangle<int> r, double v, const juce::String& ch) const
-{
-    const bool on = badgeActive (1);
-    g.setColour (kPanel); g.fillRoundedRectangle (r.toFloat(), 8.0f);
-    g.setColour (on ? kGold.withAlpha (0.7f) : kLine.brighter (0.12f)); g.drawRoundedRectangle (r.toFloat().reduced (0.5f), 8.0f, on ? 1.4f : 1.0f);
-    auto face = r.reduced (10).toFloat();
-    g.setColour (kCream); g.fillRoundedRectangle (face, 4.0f);
-
-    // Landscape face (about 1.7:1, like a real VU window): the arc fills the width and the pivot sits below the face (hidden by the clip).
-    const float R = (face.getWidth() * 0.5f - 14.0f) / std::sin (0.83f), R2 = R - 18;
-    const juce::Point<float> pivot (face.getCentreX(), face.getY() + 16 + R);
-    auto angOf = [] (double pct) { return (float) juce::jmap (juce::jlimit (0.0, 145.0, pct), 0.0, 141.25, -0.83, 0.83); };
-    auto pct = [] (double db) { return 100.0 * std::pow (10.0, db / 20.0); };
-    auto pt = [&] (float a, float rad) { return juce::Point<float> (pivot.x + rad * std::sin (a), pivot.y - rad * std::cos (a)); };
-    {
-        juce::Path arc; arc.addCentredArc (pivot.x, pivot.y, R - 4, R - 4, 0, angOf (pct (0)), angOf (pct (3)), true);
-        g.setColour (juce::Colour (0xffc8473c)); g.strokePath (arc, juce::PathStrokeType (5.0f));
-        juce::Path arc2; arc2.addCentredArc (pivot.x, pivot.y, R - 4, R - 4, 0, angOf (pct (-20)), angOf (pct (0)), true);
-        g.setColour (kInk); g.strokePath (arc2, juce::PathStrokeType (1.2f));
-    }
-    g.setFont (monoFont (9.0f, true));
-    for (int db : { -20, -10, -7, -5, -3, -2, -1, 0, 1, 2, 3 })
-    {
-        const float a = angOf (pct (db));
-        g.setColour (db > 0 ? juce::Colour (0xffc8473c) : kInk);
-        g.drawLine ({ pt (a, R - 8), pt (a, R) }, 1.4f);
-        if (db == -2 || db == -1) continue;   // keep the small face readable
-        const juce::String t = db > 0 ? "+" + juce::String (db) : db == 0 ? "0" : juce::String (std::abs (db));
-        const auto c = pt (a, R2 - 2);
-        g.drawText (t, juce::Rectangle<float> (c.x - 14, c.y - 6, 28, 12), juce::Justification::centred);
-    }
-    g.setColour (kInk.withAlpha (0.8f)); g.setFont (uiFont (12.0f, true));
-    g.drawText ("VU", juce::Rectangle<float> (face.getX(), pivot.y - R * 0.5f, face.getWidth(), 20), juce::Justification::centred);
-    g.setFont (monoFont (10.0f)); g.setColour (kInk.withAlpha (0.55f));
-    g.drawText (ch, face.reduced (8, 6), juce::Justification::topRight);
-    {
-        juce::Graphics::ScopedSaveState ss (g);
-        g.reduceClipRegion (face.toNearestInt());
-        const float a = angOf (100.0 * v);
-        g.setColour (juce::Colour (0xff1b1b1b)); g.drawLine ({ pivot, pt (a, R + 2) }, 1.6f);
-    }
-    g.setColour (kInk.withAlpha (0.7f)); g.setFont (monoFont (10.0f));
-    const double db = v > 1e-6 ? 20.0 * std::log10 (v) : -200;
-    g.drawText ((db < -40 ? juce::String::fromUTF8 ("\xe2\x80\x94") : num (db, 1, true)) + " VU", face.reduced (8, 6), juce::Justification::bottomRight);
-    drawBadge (g, { (float) r.getX() + 22, (float) r.getY() + 22 }, 1, on);
-}
-
-void MeterBridgeView::drawLoudness (juce::Graphics& g, juce::Rectangle<int> r) const
-{
-    drawPanel (g, r, "LOUDNESS  (LUFS)", 3);
-    const double tgt = targetDb ((int) param (mid::target));
-    auto a = r.reduced (14, 10).withTrimmedTop (22);
-    g.setColour (kText); g.setFont (monoFont (38.0f, true));
-    g.drawText (num (s.I), a.getX(), a.getY(), 170, 46, juce::Justification::centredLeft);
-    g.setColour (kMuted); g.setFont (uiFont (9.0f));
-    g.drawText ("Integrated", a.getX() + 2, a.getY() + 46, 120, 14, juce::Justification::centredLeft);
-    if (s.I > -150)
-    {
-        const double d = s.I - tgt;
-        g.setColour (std::abs (d) <= 1.0 ? kPass : kGold); g.setFont (monoFont (11.0f, true));
-        g.drawText (num (d, 1, true) + " LU", a.getX() + 176, a.getY() + 8, 90, 16, juce::Justification::centredLeft);
-        g.setColour (kMuted); g.setFont (uiFont (8.5f));
-        g.drawText (juce::String ("vs target ") + num (tgt, 0), a.getX() + 176, a.getY() + 24, 120, 14, juce::Justification::centredLeft);
-    }
-    int y = a.getY() + 72;
-    const std::pair<const char*, double> rows[] = { { "S  3 s", s.S }, { "M  400 ms", s.M } };
-    for (auto& row : rows)
-    {
-        g.setColour (kMuted); g.setFont (monoFont (10.0f));
-        g.drawText (row.first, a.getX(), y, 80, 14, juce::Justification::centredLeft);
-        g.setColour (kText); g.setFont (monoFont (13.0f, true));
-        g.drawText (num (row.second), a.getRight() - 60, y - 2, 60, 18, juce::Justification::centredRight);
-        auto bar = juce::Rectangle<float> ((float) a.getX(), (float) y + 18, (float) a.getWidth() - 4, 6);
-        g.setColour (kWell); g.fillRoundedRectangle (bar, 2.0f);
-        const float f = (float) juce::jlimit (0.0, 1.0, (row.second + 40.0) / 40.0);
-        g.setColour (kAccent.withAlpha (0.85f)); g.fillRoundedRectangle (bar.withWidth (bar.getWidth() * f), 2.0f);
-        const float tx = bar.getX() + bar.getWidth() * (float) ((tgt + 40.0) / 40.0);
-        g.setColour (kText.withAlpha (0.8f)); g.drawLine (tx, bar.getY() - 2, tx, bar.getBottom() + 2, 1.2f);
-        y += 38;
-    }
-}
-
-void MeterBridgeView::drawStats (juce::Graphics& g, juce::Rectangle<int> r) const
-{
-    drawPanel (g, r, juce::String ("PEAK & DYNAMICS"), 0);
-    const double peakNow = std::max (hPeak[0], hPeak[1]);
-    const double rmsNow = std::max (s.rms[0], s.rms[1]);
-    const double plr = (s.I > -150 && s.maxTP > -150) ? s.maxTP - s.I : -200;
-    const double crest = (peakNow > -150 && rmsNow > -150) ? peakNow - rmsNow : -200;
-    struct Cell { const char* name; juce::String value; const char* unit; int badge; juce::Colour col; };
-    const Cell cells[] = {
-        { "TP max", num (s.maxTP), "dBTP", 2, s.maxTP > -1.0 ? kRed : kText },
-        { "LRA", s.LRA > 0 ? num (s.LRA) : juce::String::fromUTF8 ("\xe2\x80\x94"), "LU", 3, kText },
-        { "PLR", num (plr), "dB", 4, kText },
-        { "CREST", num (crest), "dB", 4, kText } };
-    const int cw = (r.getWidth() - 28) / 2, ch = (r.getHeight() - 42) / 2;
-    for (int i = 0; i < 4; ++i)
-    {
-        const auto& c = cells[i];
-        auto cell = juce::Rectangle<int> (r.getX() + 10 + (i % 2) * (cw + 8), r.getY() + 30 + (i / 2) * (ch + 6), cw, ch);
-        g.setColour (kWell); g.fillRoundedRectangle (cell.toFloat(), 4.0f);
-        drawBadge (g, { (float) cell.getX() + 14, (float) cell.getY() + 13 }, c.badge, badgeActive (c.badge));
-        g.setColour (kMuted); g.setFont (monoFont (9.5f, true));
-        g.drawText (c.name, cell.getX() + 28, cell.getY() + 5, cell.getWidth() - 30, 16, juce::Justification::centredLeft);
-        g.setColour (c.col); g.setFont (monoFont (20.0f, true));
-        g.drawText (c.value, cell.getX() + 8, cell.getBottom() - 32, cell.getWidth() - 50, 28, juce::Justification::centredLeft);
-        g.setColour (kMuted); g.setFont (monoFont (9.5f));
-        g.drawText (c.unit, cell.getRight() - 46, cell.getBottom() - 26, 40, 16, juce::Justification::centredRight);
-    }
-}
-
-void MeterBridgeView::drawHistory (juce::Graphics& g, juce::Rectangle<int> r) const
-{
-    drawPanel (g, r, juce::String ("SHORT-TERM HISTORY  10 s"), 3);
-    auto w = r.reduced (12, 10).withTrimmedTop (22).withTrimmedLeft (26).toFloat();
-    g.setColour (kWell); g.fillRoundedRectangle (w, 4.0f);
-    auto yOf = [&] (double l) { return juce::jmap ((float) juce::jlimit (-40.0, -4.0, l), -40.0f, -4.0f, w.getBottom() - 2, w.getY() + 2); };
-    g.setFont (monoFont (9.0f));
-    for (int l : { -36, -24, -12 })
-    {
-        g.setColour (kLine.withAlpha (0.8f)); g.drawHorizontalLine ((int) yOf (l), w.getX(), w.getRight());
-        g.setColour (kMuted); g.drawText (minus() + juce::String (-l), (int) w.getX() - 28, (int) yOf (l) - 6, 24, 12, juce::Justification::centredRight);
-    }
-    const double tgt = targetDb ((int) param (mid::target));
-    {
-        const float y = yOf (tgt), dash[] = { 5.0f, 4.0f };
-        g.setColour (kPass.withAlpha (0.8f)); g.drawDashedLine ({ w.getX(), y, w.getRight(), y }, dash, 2, 1.2f);
-        g.setFont (monoFont (9.5f)); g.drawText ("target " + num (tgt, 0), (int) w.getRight() - 90, (int) y - 14, 86, 12, juce::Justification::centredRight);
-    }
-    auto plot = [&] (const std::vector<float>& h, juce::Colour c, float th)
-    {
-        if (h.size() < 2) return;
-        juce::Path p; bool on = false;
-        for (size_t i = 0; i < h.size(); ++i)
-        {
-            if (h[i] < -150) { on = false; continue; }
-            const float x = w.getX() + w.getWidth() * (float) i / (float) (h.size() - 1);
-            if (! on) { p.startNewSubPath (x, yOf (h[i])); on = true; } else p.lineTo (x, yOf (h[i]));
-        }
-        g.setColour (c); g.strokePath (p, juce::PathStrokeType (th, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-    };
-    plot (s.histM, kMuted.withAlpha (0.5f), 1.0f);
-    plot (s.histS, kAccent, 2.0f);
-    g.setFont (monoFont (9.5f));
-    g.setColour (kAccent); g.drawText ("S", (int) w.getX() + 8, (int) w.getY() + 4, 20, 12, juce::Justification::centredLeft);
-    g.setColour (kMuted); g.drawText ("M", (int) w.getX() + 24, (int) w.getY() + 4, 20, 12, juce::Justification::centredLeft);
-}
-
-void MeterBridgeView::drawBars (juce::Graphics& g, juce::Rectangle<int> r) const
-{
-    drawPanel (g, r, juce::String ("LEVELS (dBFS)"), 2);
-    const float x0 = (float) r.getX() + 132, x1 = (float) r.getRight() - 62;
-    auto xOf = [&] (double db) { return juce::jmap ((float) juce::jlimit (-60.0, 3.0, db), -60.0f, 3.0f, x0, x1); };
-    struct Row { const char* name; const char* subJa; const char* subEn; const double* v; const double* hold; bool red; };
-    const Row rows[] = {
-        { "PEAK", "サンプル値・瞬時", "sample, instant", dPeak, hPeak, true },
-        { "TRUE PEAK", "4× オーバーサンプル", "4x oversampled", dTP, hTP, true },
-        { "RMS", "300 ms 平均", "300 ms average", s.rms, nullptr, false },
-        { "PPM (EBU)", "10 ms 立ち上がり", "10 ms rise", s.ppm, nullptr, false } };
-    int y = r.getY() + 30;
-    for (auto& row : rows)
-    {
-        g.setColour (kText); g.setFont (monoFont (10.5f, true));
-        g.drawText (row.name, r.getX() + 12, y, 118, 14, juce::Justification::centredLeft);
-        g.setColour (kMuted); g.setFont (uiFont (7.5f));
-        g.drawText (tr (row.subJa, row.subEn), r.getX() + 12, y + 13, 118, 12, juce::Justification::centredLeft);
-        for (int c = 0; c < 2; ++c)
-        {
-            auto bar = juce::Rectangle<float> (x0, (float) y + 3 + c * 9, x1 - x0, 6);
-            g.setColour (kWell); g.fillRoundedRectangle (bar, 2.0f);
-            const double v = row.v[c];
-            if (v > -60)
-            {
-                const float xv = xOf (v), xr = xOf (-1.0);
-                g.setColour (kAccent.withAlpha (0.9f)); g.fillRoundedRectangle (bar.withRight (std::min (xv, xr)), 2.0f);
-                if (xv > xr) { g.setColour (kRed); g.fillRect (bar.withLeft (xr).withRight (xv)); }
-            }
-            if (row.hold != nullptr && row.hold[c] > -60)
-            {
-                g.setColour (row.hold[c] > -1.0 ? kRed : kText); const float hx = xOf (row.hold[c]);
-                g.fillRect (hx - 1, bar.getY() - 1, 2.0f, bar.getHeight() + 2);
-            }
-        }
-        const double shown = row.hold != nullptr ? std::max (row.hold[0], row.hold[1]) : std::max (row.v[0], row.v[1]);
-        g.setColour (row.red && shown > -1.0 ? kRed : kText); g.setFont (monoFont (12.0f, true));
-        g.drawText (num (shown), (int) x1 + 6, y + 2, 52, 16, juce::Justification::centredRight);
-        y += 28;
-    }
-    g.setFont (monoFont (8.5f)); g.setColour (kMuted);
-    for (int db : { -60, -48, -36, -24, -18, -12, -6, 0 })
-        g.drawText (db == 0 ? "0" : minus() + juce::String (-db), (int) xOf (db) - 14, y - 2, 28, 12, juce::Justification::centred);
 }
 
 //==============================================================================
 void MeterBridgeView::resized()
 {
-    auto all = getLocalBounds().reduced (12, 10);
-    headerArea = all.removeFromTop (50);
-    {
-        auto h = headerArea.reduced (10, 9);
-        h.removeFromLeft (28 + kBrandW + 10);
-        modeMyBtn.setBounds (h.removeFromLeft (70)); modeLessonBtn.setBounds (h.removeFromLeft (70)); h.removeFromLeft (12);   // My Mix | Lessons
-        langBtn.setBounds (h.removeFromRight (44));
-        h.removeFromRight (6);
-        zoom.setBounds (h.removeFromRight (62));
-        h.removeFromRight (12);
-        nextBtn.setBounds (h.removeFromRight (82)); h.removeFromRight (6);
-        newBtn.setBounds (h.removeFromRight (96)); h.removeFromRight (6);
-        retryBtn.setBounds (h.removeFromRight (90)); h.removeFromRight (6);
-        levelBox.setBounds (h.removeFromRight (96)); h.removeFromRight (6);
-        prevBtn.setBounds (h.removeFromLeft (78)); h.removeFromLeft (6);
-        missionBox.setBounds (h.removeFromLeft (std::min (h.getWidth(), 420)));
-    }
-    all.removeFromTop (10);
-    cardArea = all.removeFromLeft (270);
-    all.removeFromLeft (12);
-    auto right = all.removeFromRight (330);
-    all.removeFromRight (12);
-    meterArea = right.removeFromTop (300);
-    right.removeFromTop (10);
-    resultArea = right;
-    {
-        auto rr = resultArea.reduced (14, 10);
-        auto head = rr.removeFromTop (24);
-        liveBtn.setBounds (head.removeFromRight (150));
-        auto row = rr.removeFromTop (40).reduced (0, 4);   // [判定する] [答え合わせ] side by side
-        judgeBtn.setBounds (row.removeFromLeft ((row.getWidth() - 8) / 2));
-        row.removeFromLeft (8);
-        revealBtn.setBounds (row);
-    }
-    toolsArea = all.removeFromBottom (200);
-    all.removeFromBottom (12);
-    bridgeArea = all;
-    {
-        auto b = bridgeArea;
-        auto row1 = b.removeFromTop (196); b.removeFromTop (8);
-        // VU panels are landscape (face 194x114 = 1.7:1); the loudness panel keeps the full row height.
-        rVU1 = row1.removeFromLeft (214).removeFromTop (134); row1.removeFromLeft (8);
-        rVU2 = row1.removeFromLeft (214).removeFromTop (134); row1.removeFromLeft (8);
-        rLoud = row1;
-        auto row2 = b.removeFromTop (160); b.removeFromTop (8);
-        rBars = row2.removeFromLeft (452); row2.removeFromLeft (8);
-        rStats = row2;
-        rHist = b;
-    }
+    const int W = getWidth(), H = getHeight();
+    barArea = { dim::outerX, dim::outerTop, W - 2 * dim::outerX, dim::barH };
+    const int top = barArea.getBottom() + dim::panelGap, bottom = H - 24;
+    cardArea = { dim::outerX, top, dim::leftW, bottom - top };
+    const int rx = W - dim::outerX - dim::rightW;
+    vuArea = { rx, top, dim::rightW, 40 + 2 * 136 };
+    readoutArea = { rx, vuArea.getBottom() + dim::panelGap, dim::rightW, 48 + 3 * 44 + 8 };
+    judgeArea = { rx, readoutArea.getBottom() + dim::panelGap, dim::rightW, bottom - (readoutArea.getBottom() + dim::panelGap) };
+    const int cx = cardArea.getRight() + dim::panelGap, cw = rx - dim::panelGap - cx;
+    const int levelsH = 334, histH = 168;
+    levelsArea = { cx, top, cw, levelsH };
+    histArea = { cx, levelsArea.getBottom() + dim::panelGap, cw, histH };
+    toolsArea = { cx, histArea.getBottom() + dim::panelGap, cw, bottom - (histArea.getBottom() + dim::panelGap) };
+    credit.setBounds (W - dim::outerX - 240, H - 22, 240, 16);
+    help.setBounds (getLocalBounds()); help.toFront (false);
 
-    // left card controls (same places as the other Mix Study Notes)
+    // ---- top bar
+    for (auto& sx : sepX) sx = 0;
     {
-        const int y0 = cardArea.getBottom() - 292;
-        auto c = juce::Rectangle<int> (cardArea.getX() + 14, y0 + 26, cardArea.getWidth() - 28, 260);
-        auto srcRow = c.removeFromTop (28);
-        playBtn.setBounds (srcRow.removeFromRight (60).reduced (1));
-        srcRow.removeFromRight (4);
-        sourceBox.setBounds (srcRow);
-        c.removeFromTop (4);
-        sampleBox.setBounds (c.removeFromTop (28));
-        c.removeFromTop (30);   // METER SETUP eyebrow
-        auto refRow = c.removeFromTop (28);
-        refRow.removeFromLeft (62);
-        const int w = refRow.getWidth() / 3;
-        for (int i = 0; i < 3; ++i) refBtns[(size_t) i].setBounds (refRow.removeFromLeft (w).reduced (1));
-        c.removeFromTop (4);
-        auto tRow = c.removeFromTop (28);
-        resetBtn.setBounds (tRow.removeFromRight (84).reduced (1));
-        targetBtn.setBounds (tRow.reduced (1));
-        c.removeFromTop (4);
-        hintBtn.setBounds (c.removeFromTop (28).reduced (1));
-    }
-
-    // tools
-    suggestBtn.setBounds (toolsArea.getX() + 196, toolsArea.getBottom() - 10 - 36 - 40, 300, 36);
-    {
-        auto t = toolsArea.reduced (16, 10);
-        t.removeFromTop (26);
-        auto col = t.removeFromLeft (160);
-        gainL.setBounds (col.removeFromTop (20));
-        gain.setBounds (col.removeFromTop (136));
-        auto opts = toolsArea.reduced (16, 10).withTrimmedTop (26 + 6 + 48 + 10);
-        const int n = std::max (1, (int) mission().options.size());
-        const int w = (opts.getWidth() - (n - 1) * 8) / n;
-        for (int i = 0; i < 3; ++i)
+        const bool mm = proc.isMyMix();
+        auto h = barArea.reduced (12, 6);
+        h.removeFromLeft (224); sepX[0] = h.getX(); h.removeFromLeft (13);
+        modeLessonBtn.setBounds (h.removeFromLeft (84)); h.removeFromLeft (dim::btnGap); modeMyBtn.setBounds (h.removeFromLeft (84));
+        langBtn.setBounds (h.removeFromRight (44)); h.removeFromRight (dim::btnGap);
+        zoom.setBounds (h.removeFromRight (62)); h.removeFromRight (dim::btnGap);
+        if (! mm) { retryBtn.setBounds (h.removeFromRight (96)); h.removeFromRight (dim::btnGap); newBtn.setBounds (h.removeFromRight (60)); h.removeFromRight (dim::groupGap); }
+        else h.removeFromRight (dim::groupGap);
+        sepX[3] = h.getRight() + 6;
+        if (! mm)
         {
-            optBtns[(size_t) i].setBounds (opts.getX() + i * (w + 8), opts.getY(), w, 56);
+            h.removeFromLeft (dim::groupGap); sepX[1] = h.getX(); h.removeFromLeft (13);
+            prevBtn.setBounds (h.removeFromLeft (32)); h.removeFromLeft (dim::btnGap);
+            picker.setBounds (h.removeFromLeft (340)); h.removeFromLeft (dim::btnGap);
+            nextBtn.setBounds (h.removeFromLeft (32));
+            h.removeFromLeft (dim::groupGap); sepX[2] = h.getX(); h.removeFromLeft (13);
+            for (int i = 0; i < 3; ++i) { levelBtn[i].setBounds (h.removeFromLeft (52)); h.removeFromLeft (dim::btnGap); }
         }
     }
+
+    // ---- tools
+    {
+        const int kx = toolsArea.getX() + 24, ky = toolsArea.getY() + 40;
+        gainKnob->setBounds (kx, ky, 132, AK::kHeight);
+        suggestBtn.setBounds (toolsArea.getX() + 176, toolsArea.getBottom() - 16 - dim::btnH, 220, dim::btnH);
+        const int n = juce::jmax (1, (int) mission().options.size());
+        const int ow = (toolsArea.getWidth() - 32 - (n - 1) * 8) / n;
+        for (int i = 0; i < 3; ++i) optBtns[i].setBounds (toolsArea.getX() + 16 + i * (ow + 8), toolsArea.getY() + 112, ow, 88);
+    }
+    // ---- right panels
+    liveBtn.setBounds (judgeArea.getRight() - 16 - 120, judgeArea.getY() + 11, 120, 24);
+    {
+        auto row = juce::Rectangle<int> (judgeArea.getX() + 16, judgeArea.getBottom() - 16 - dim::btnH, judgeArea.getWidth() - 32, dim::btnH);
+        const int hw = (row.getWidth() - dim::btnGap) / 2;
+        if (judgeBtn.isVisible()) { judgeBtn.setBounds (row.removeFromLeft (hw)); row.removeFromLeft (dim::btnGap); revealBtn.setBounds (row); }
+        else revealBtn.setBounds (row);
+    }
+
+    // ---- left card
+    auto r = cardArea.reduced (dim::panelPad);
+    for (auto* rr : { &codeR, &titleR, &missionLabelR, &critR, &sourceLabelR, &autoR, &setupLabelR, &hintTextR, &progLabelR, &progBarR, &descR, &checkR }) *rr = {};
+    stepsR = {};
+    auto srcRow = [&]
+    {
+        sourceLabelR = r.removeFromTop (14); r.removeFromTop (8);
+        auto src = r.removeFromTop (dim::hotBox);
+        stopBtn.setBounds (src.removeFromLeft (dim::hotBox)); src.removeFromLeft (8);
+        auto seg = src.removeFromTop (28);
+        demoBtn.setBounds (seg.removeFromLeft (52)); seg.removeFromLeft (dim::btnGap); trackBtn.setBounds (seg.removeFromLeft (58)); seg.removeFromLeft (dim::btnGap); sampleBtn.setBounds (seg);
+        src.removeFromTop (dim::btnGap); songBtn.setBounds (src.removeFromTop (22));
+        r.removeFromTop (8); autoR = r.removeFromTop (16); r.removeFromTop (14);
+    };
+    auto setup = [&]
+    {
+        setupLabelR = r.removeFromTop (14); r.removeFromTop (8);
+        auto ref = r.removeFromTop (dim::btnH);
+        ref.removeFromLeft (80);
+        const int w3 = (ref.getWidth() - 2 * dim::btnGap) / 3;
+        for (int i = 0; i < 3; ++i) { refBtns[i].setBounds (ref.removeFromLeft (w3)); ref.removeFromLeft (dim::btnGap); }
+        r.removeFromTop (dim::btnGap);
+        auto t = r.removeFromTop (dim::btnH);
+        resetBtn.setBounds (t.removeFromRight (72)); t.removeFromRight (dim::btnGap); targetBtn.setBounds (t);
+    };
+    if (proc.isMyMix())
+    {
+        codeR = r.removeFromTop (18); r.removeFromTop (4); titleR = r.removeFromTop (52); r.removeFromTop (8);
+        descR = r.removeFromTop (130); r.removeFromTop (14);
+        {   // bottom up: meter setup, source note, source label
+            auto saved = r;
+            r = saved.removeFromBottom (14 + 8 + 2 * dim::btnH + dim::btnGap); setup();
+            r = saved; r.removeFromBottom (14);
+            autoR = r.removeFromBottom (18); r.removeFromBottom (6);
+            sourceLabelR = r.removeFromBottom (14); r.removeFromBottom (14);
+            checkR = r;
+        }
+    }
+    else
+    {
+        codeR = r.removeFromTop (18); r.removeFromTop (4);
+        titleR = r.removeFromTop (50); r.removeFromTop (6);
+        missionLabelR = r.removeFromTop (14); r.removeFromTop (6);
+        stepsR = r.removeFromTop (stepList.height (r.getWidth()));
+        r.removeFromTop (6);
+        {
+            const auto& m = mission();
+            int h = 18 + (m.kind == ms10::Kind::Gain ? 38 : 20 + 18 * juce::jmin (2, (int) wrapLines (sans (13.0f), tr ("予想ボタンで正しい答えを選び、JUDGE を押す", "Choose the right answer, then press JUDGE"), (float) (r.getWidth() - 13)).size())) + 4;
+            critR = r.removeFromTop (h); r.removeFromTop (14);
+        }
+        srcRow();
+        setup();
+        r.removeFromTop (12);
+        progLabelR = r.removeFromBottom (14); r.removeFromBottom (6);
+        progBarR = r.removeFromBottom (3); r.removeFromBottom (10);
+        hintBtn.setBounds (r.removeFromBottom (dim::btnH)); r.removeFromBottom (6);
+        hintTextR = r;
+    }
 }
+
