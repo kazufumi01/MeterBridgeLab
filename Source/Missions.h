@@ -44,8 +44,8 @@ inline const std::vector<Mission>& missions()
     static const std::vector<Mission> m {
         // ---------------------------------------------------------------- 1 read the meters
         { "1-1", T { "VU は「平均」を見る", "VU reads the average" },
-          T { "1 kHz・ピーク −18 dBFS のサイン波で、①VU と ②Peak の違いを確かめる", "With a 1 kHz sine at −18 dBFS peak, see how ① VU and ② Peak differ" },
-          T { "▶ でテスト信号を流し、①VU の針と ②Peak の数値を見比べます。VU の基準は −18 dBFS = 0 VU。", "Press ▶ to play the test signal and compare the ① VU needle with the ② Peak value. Reference: −18 dBFS = 0 VU." },
+          T { "1 kHz・RMS −18 dBFS（ピーク −15 dBFS）のサイン波で、①VU と ②Peak の違いを確かめる", "With a 1 kHz sine at −18 dBFS RMS (−15 dBFS peak), see how ① VU and ② Peak differ" },
+          T { "▶ でテスト信号を流し、①VU の針と ②Peak の数値を見比べます。VU の基準は −18 dBFS RMS = 0 VU。", "Press ▶ to play the test signal and compare the ① VU needle with the ② Peak value. Reference: −18 dBFS RMS = 0 VU." },
           { T { "VU は約 300 ms かけて平均的なレベルを示す針です。", "A VU needle shows the average level over about 300 ms." },
             T { "サイン波はピークと平均の差が小さい（3 dB）音です。", "A sine has a small peak-to-average gap (3 dB)." } },
           T { "0 VU。VU は 300 ms かけて平均的なレベルを示す。基準を −14 にすると針は −4 VU に下がる。", "0 VU. The VU shows the average over ~300 ms. Set the reference to −14 and the needle drops to −4 VU." },
@@ -54,8 +54,8 @@ inline const std::vector<Mission>& missions()
           { T { "0 VU 付近で止まる", "Sits near 0 VU" }, T { "+3 VU に振り切れる", "Slams past +3 VU" }, T { "−10 VU あたり", "Around −10 VU" } }, 0 },
 
         { "1-2", T { "短い音は VU に映らない", "Short sounds barely move a VU" },
-          T { "同じ −18 dBFS のサインを 5・10・50・300・1000 ms の長さで鳴らし、①VU がどこまで振れるかを見る", "The same −18 dBFS sine plays for 5, 10, 50, 300 and 1000 ms: how far does the ① VU swing?" },
-          T { "▶ で再生。「今」の欄に、いま鳴っているバーストの長さが出ます。②Peak は毎回 −18 です。", "Press ▶. The Now box shows which burst is playing. ② Peak reads −18 every time." },
+          T { "同じ −18 dBFS RMS のサインを 5・10・50・300・1000 ms の長さで鳴らし、①VU がどこまで振れるかを見る", "The same −18 dBFS RMS sine plays for 5, 10, 50, 300 and 1000 ms: how far does the ① VU swing?" },
+          T { "▶ で再生。「今」の欄に、いま鳴っているバーストの長さが出ます。②Peak は毎回 −15 です。", "Press ▶. The Now box shows which burst is playing. ② Peak reads −15 every time." },
           { T { "VU の針は 300 ms で 99 % に届く速さで動きます。", "The VU needle takes 300 ms to reach 99 %." },
             T { "5 ms は 300 ms の 60 分の 1 です。", "5 ms is 1/60 of 300 ms." } },
           T { "5 ms ではほぼ動かず、300 ms でやっと 0 VU 付近に届く。VU だけ見ているとアタックの大きさを見落とす。", "5 ms barely moves it; it takes ~300 ms to reach 0 VU. Watching only a VU hides how big the attacks are." },
@@ -74,14 +74,14 @@ inline const std::vector<Mission>& missions()
           { T { "Peak より数 dB 低い", "A few dB below Peak" }, T { "Peak と同じ", "The same as Peak" }, T { "Peak より高い", "Above Peak" } }, 0 },
 
         { "1-4", T { "サンプルピークと本当のピーク", "Sample peak vs true peak" },
-          T { "サンプル値がすべて −1 dBFS の信号で、TRUE PEAK がいくつを示すかを見る", "Every sample of this signal is at −1 dBFS: what does TRUE PEAK read?" },
+          T { "サンプル値がすべて −22 dBFS の信号で、TRUE PEAK がいくつを示すかを見る", "Every sample of this signal is at −22 dBFS: what does TRUE PEAK read?" },
           T { "▶ で再生し、②の PEAK と TRUE PEAK を見比べます。", "Press ▶ and compare PEAK and TRUE PEAK in ②." },
           { T { "TRUE PEAK はサンプルの「間」の波形の山まで計算します（4 倍オーバーサンプル）。", "TRUE PEAK also finds the waveform peaks between the samples (4× oversampling)." },
             T { "この信号はサンプルの間で 3 dB 高くなります。", "This signal peaks 3 dB higher between the samples." } },
-          T { "+2 dBTP。サンプルの「間」で波形が 3 dB 高くなる。DA 変換やエンコードでクリップするので、配信では −1 dBTP 以下が目安。", "+2 dBTP. The waveform peaks 3 dB higher between the samples, which clips in D/A or encoding. Keep it under −1 dBTP for streaming." },
+          T { "−19 dBTP。サンプルの「間」で波形が 3 dB 高くなる。同じ信号をサンプル −1 dBFS で作ると +2 dBTP になり、DA 変換やエンコードでクリップする。配信では −1 dBTP 以下が目安。", "−19 dBTP. The waveform peaks 3 dB higher between the samples. The same signal built at −1 dBFS samples would read +2 dBTP and clip in D/A or encoding. Keep it under −1 dBTP for streaming." },
           Kind::Quiz, 4, { 2 }, ShowPeak | ShowTP,
           T { "TRUE PEAK はいくつを示す？", "What does TRUE PEAK read?" },
-          { T { "−1 dBTP のまま", "Still −1 dBTP" }, T { "約 +2 dBTP", "About +2 dBTP" }, T { "約 −4 dBTP", "About −4 dBTP" } }, 1 },
+          { T { "−22 dBTP のまま", "Still −22 dBTP" }, T { "約 −19 dBTP", "About −19 dBTP" }, T { "約 −25 dBTP", "About −25 dBTP" } }, 1 },
 
         // ---------------------------------------------------------------- 2 loudness
         { "2-1", T { "LUFS は耳の重み付け", "LUFS is weighted like the ear" },
@@ -115,44 +115,44 @@ inline const std::vector<Mission>& missions()
           { T { "大きくなる", "It grows" }, T { "小さくなる", "It shrinks" }, T { "変わらない", "It stays the same" } }, 1 },
 
         // ---------------------------------------------------------------- 3 gain staging
-        { "3-1", T { "ビートを 0 VU にそろえる", "Set the beat to 0 VU" },
-          T { "音量がずれたビートを、Input Gain で 0 VU（−18 dBFS）に合わせる", "The beat came in at the wrong level: bring it to 0 VU (−18 dBFS) with Input Gain" },
-          T { "▶ で再生し、①VU の針が 0 のまわりで振れるように Input Gain を回します。基準は −18 dBFS = 0 VU。", "Press ▶ and turn Input Gain until the ① VU needle swings around 0. Reference: −18 dBFS = 0 VU." },
-          { T { "針の振れの「真ん中」を 0 に。右の表の「ゲイン後」は計測窓の平均です。", "Centre the needle's swing on 0. After in the table is the average over the window." },
+        { "3-1", T { "ベース（持続音）を −2 VU にそろえる", "Set the bass (sustained) to −2 VU" },
+          T { "音量がずれたベースを、Input Gain で平均 −2 VU（スタート基準 −3〜+1 の中央）に合わせる", "The bass came in at the wrong level: bring its average to −2 VU (the middle of the start range, −3 to +1) with Input Gain" },
+          T { "▶ で再生し、①VU の針が −2 VU 付近で安定するよう Input Gain を回します。基準は −18 dBFS RMS = 0 VU。", "Press ▶ and turn Input Gain until the ① VU needle settles near −2 VU. Reference: −18 dBFS RMS = 0 VU." },
+          { T { "持続音は VU の針が安定します。針の「真ん中」を −2 に。右の表の「ゲイン後」は計測窓の平均です。", "A sustained sound keeps the needle steady. Put its middle at −2. After in the table is the average over the window." },
             T { "Input Gain をおよそ {v} にすると近づきます。", "Input Gain near {v} gets close." } },
-          T { "録音・ミックスの入口を 0 VU（−18 dBFS）付近にそろえると、プラグインが想定どおりに働き、ピークの余白（ヘッドルーム）も 18 dB 残ります。", "Setting the input around 0 VU (−18 dBFS) makes plug-ins behave as designed and leaves 18 dB of headroom for peaks." },
-          Kind::Gain, 3, { 1 }, ShowVU | ShowPeak | ShowRMS, {}, {}, 0, Metric::VU, 0.0f, 0.5f, false, StemBeat },
+          T { "出発点：持続音は VU −3〜+1（0 VU ＝ −18 dBFS）、Peak も −6 以下。打楽器は Peak 優先（3-2）。最後は耳で。", "Start: a sustained part at −3 to +1 VU (0 VU = −18 dBFS), peaks under −6. Drums go by Peak (3-2). Finish by ear." },
+          Kind::Gain, 3, { 1 }, ShowVU | ShowPeak | ShowRMS, {}, {}, 0, Metric::VU, -2.0f, 0.5f, false, StemBass },
 
-        { "3-2", T { "キックは Peak で −8 dBFS に", "Peak the kick at −8 dBFS" },
-          T { "アタックの強いキックを、②Peak で −8 dBFS に合わせる（VU では見落とす音）", "Set a punchy kick to −8 dBFS on ② Peak (a sound a VU underreads)" },
-          T { "▶ で再生し、②PEAK の数値が −8 dBFS 前後になるよう Input Gain を回します。", "Press ▶ and turn Input Gain until ② PEAK reads around −8 dBFS." },
+        { "3-2", T { "キックは Peak で −12 dBFS に", "Peak the kick at −12 dBFS" },
+          T { "アタックの強いキックを、②Peak で −12 dBFS に合わせる（VU では見落とす音）", "Set a punchy kick to −12 dBFS on ② Peak (a sound a VU underreads)" },
+          T { "▶ で再生し、②PEAK の数値が −12 dBFS 前後になるよう Input Gain を回します。", "Press ▶ and turn Input Gain until ② PEAK reads around −12 dBFS." },
           { T { "Peak は計測窓の中の最大値で比べます。VU の針は低く見えますが気にしません。", "Peak is compared as the maximum over the window. Ignore the VU needle reading low." },
             T { "Input Gain をおよそ {v} にすると近づきます。", "Input Gain near {v} gets close." } },
-          T { "キックやスネアのような短い音は VU が低く出ます。アタックの強い音は Peak で頭をそろえると、次のコンプやバスで突然クリップしません。", "Short sounds like kick and snare read low on a VU. Lining up their peaks keeps the next compressor or bus from clipping unexpectedly." },
-          Kind::Gain, 3, { 2 }, ShowPeak | ShowTP | ShowVU, {}, {}, 0, Metric::Peak, -8.0f, 0.5f, false, StemKick },
+          T { "キックやスネアは VU・RMS が低く出て正常（Peak −12 で RMS −24 前後）。無理に 0 VU へ上げず Peak 優先（上限 −6）。", "Kick and snare read low on VU and RMS, and that is normal (RMS near −24 at Peak −12). Go by Peak (ceiling −6), not 0 VU." },
+          Kind::Gain, 3, { 2 }, ShowPeak | ShowTP | ShowVU, {}, {}, 0, Metric::Peak, -12.0f, 0.5f, false, StemKick },
 
         { "3-3", T { "どのパートも同じ大きさへ（LUFS）", "Every part to the same loudness (LUFS)" },
-          T { "課題ごとに違うパート（キック・ベース・スネア・リード）を、③LUFS の S で −18 LUFS に合わせる", "Each problem brings a different part (kick, bass, snare, lead): set it to −18 LUFS on ③ S" },
-          T { "▶ で再生し、③の S（3 秒）が −18 になるよう Input Gain を回します。［別の課題］で次のパートへ。", "Press ▶ and turn Input Gain until ③ S (3 s) reads −18. New problem = the next part." },
+          T { "課題ごとに違うパート（キック・ベース・スネア・リード）を、③LUFS の S で −20 LUFS に合わせる", "Each problem brings a different part (kick, bass, snare, lead): set it to −20 LUFS on ③ S" },
+          T { "▶ で再生し、③の S（3 秒）が −20 になるよう Input Gain を回します。［別の課題］で次のパートへ。", "Press ▶ and turn Input Gain until ③ S (3 s) reads −20. New problem = the next part." },
           { T { "パートごとに Peak・VU の見え方は違いますが、LUFS でそろえると聴感の大きさがそろいます。MSN060 Balance の準備です。", "Peak and VU read differently per part, but matching LUFS matches perceived loudness. This prepares MSN060 Balance." },
             T { "Input Gain をおよそ {v} にすると近づきます。", "Input Gain near {v} gets close." } },
           T { "全パートを同じラウドネスにそろえておけば、フェーダー 0 dB ＝ 同じ大きさ。そこからの段差がそのまま「バランス」になります。", "With every part at the same loudness, fader 0 dB means equal loudness — every step from there is the balance itself." },
-          Kind::Gain, 3, { 3 }, ShowS | ShowM | ShowPeak, {}, {}, 0, Metric::LufsS, -18.0f, 0.5f, false, StemRotate },
+          Kind::Gain, 3, { 3 }, ShowS | ShowM | ShowPeak, {}, {}, 0, Metric::LufsS, -20.0f, 0.5f, false, StemRotate },
 
-        { "3-4", T { "True Peak −1 dBTP の手前まで上げる", "Raise it up to just under −1 dBTP" },
-          T { "小さく入ったビートを、True Peak が −1 dBTP を超えない範囲でできるだけ上げる（−2〜−1 dBTP）", "The beat came in low: raise it as far as possible without passing −1 dBTP (−2 to −1 dBTP)" },
+        { "3-4", T { "True Peak を天井（−9 dBTP）まで上げる", "Raise it up to the ceiling (−9 dBTP)" },
+          T { "小さく入ったビートを、True Peak が −9 dBTP の天井を超えない範囲でできるだけ上げる（−9.5〜−8.5 dBTP）", "The beat came in low: raise it as far as possible without passing the −9 dBTP ceiling (−9.5 to −8.5 dBTP)" },
           T { "▶ で再生し、②TRUE PEAK max を見ながら Input Gain を上げます。赤くなったら超えています。", "Press ▶ and raise Input Gain while watching ② TRUE PEAK max. Red means you went over." },
-          { T { "判定は計測窓の中の True Peak 最大値。−1 を超えたら不合格です（この上限はどの難易度でも同じ）。", "Judged on the true-peak maximum over the window. Over −1 fails (the ceiling is the same at every level)." },
-            T { "Input Gain をおよそ {v} にすると −1.5 dBTP 付近になります。", "Input Gain near {v} lands around −1.5 dBTP." } },
-          T { "配信・CD の書き出しでは True Peak −1 dBTP 以下が目安。サンプルピークだけを見ると、変換後にクリップすることがあります（1-4 の実験）。", "For streaming and CD masters keep true peak at or below −1 dBTP. Sample peak alone can still clip after conversion (experiment 1-4)." },
-          Kind::Gain, 3, { 2 }, ShowTP | ShowPeak | ShowI, {}, {}, 0, Metric::TruePeak, -1.5f, 0.5f, true, StemBeat, true },
+          { T { "判定は計測窓の中の True Peak 最大値。天井（−9 dBTP）を超えたら不合格です（この幅はどの難易度でも同じ）。", "Judged on the true-peak maximum over the window. Over the −9 dBTP ceiling fails (the width is the same at every level)." },
+            T { "Input Gain をおよそ {v} にすると −9 dBTP 付近になります。", "Input Gain near {v} lands around −9 dBTP." } },
+          T { "天井は場面で変わります。MIX の出発点は Peak −12〜−6、配信・CD の最終出力は −1 dBTP 以下。サンプルピークだけだと変換後にクリップすることも（1-4）。", "The ceiling depends on the scene: a mix starts at Peak −12 to −6, a final streaming / CD output stays under −1 dBTP. Sample peak alone can clip after conversion (1-4)." },
+          Kind::Gain, 3, { 2 }, ShowTP | ShowPeak | ShowI, {}, {}, 0, Metric::TruePeak, -9.0f, 0.5f, true, StemBeat, true },
 
         // ---------------------------------------------------------------- 9 free
         { "9-1", T { "自由練習：メーターブリッジ", "Free practice: meter bridge" },
           T { "DAW の音をそのまま測る。Input Gain はゲイン調整として使える", "Meter the DAW audio as it is. Input Gain works as a plain gain trim" },
           T { "トラックやマスターに挿して、①〜④のメーターを見比べます。音源を Demo／Sample にすると内蔵素材でも練習できます。", "Insert it on a track or the master and compare meters ① to ④. Switch the source to Demo / Sample to practise on built-in material." },
           { T { "①VU＝平均、②Peak／TP＝瞬間、③LUFS＝聴感、④PLR＝余白。", "① VU = average, ② Peak / TP = instant, ③ LUFS = perceived, ④ PLR = room for attacks." },
-            T { "迷ったら：入口は 0 VU、パートは LUFS でそろえ、最後は −1 dBTP。", "Rule of thumb: input at 0 VU, parts matched in LUFS, and −1 dBTP at the end." } },
+            T { "迷ったら：出発点は Peak −6 以下・持続音は VU −3〜+1、パートは LUFS でそろえ、最後は −1 dBTP。そして最後は耳。", "Rule of thumb: start with Peak under −6 and sustained parts at −3 to +1 VU, match parts in LUFS, end at −1 dBTP — and finish by ear." } },
           T { "メーターは「何を・どの時間で」見ているかで答えが違います。目的に合ったメーターを選ぶのがゲイン調整の第一歩です。", "Each meter answers a different question (what, over what time). Picking the right one is the first step of gain staging." },
           Kind::Free, 3, { 1, 2, 3, 4 }, ShowVU | ShowPeak | ShowTP | ShowS | ShowI | ShowPLR },
     };
@@ -184,8 +184,8 @@ inline Challenge makeChallenge (int missionIdx, uint32_t seed)
     if (m.kind == Kind::Gain)
     {
         const bool low = m.hiddenLowOnly || r.nextFloat() < 0.6f;
-        // half-dB steps; too hot is kept small (it is what you hear before you fix it)
-        const float v = low ? -(6.0f + 9.0f * r.nextFloat()) : (3.0f + 3.0f * r.nextFloat());
+        // half-dB steps; too hot is kept small (+1 to +2 dB) so the start stays under −6 dBFS peak
+        const float v = low ? -(6.0f + 9.0f * r.nextFloat()) : (1.0f + 1.0f * r.nextFloat());
         c.hiddenDb = std::round (v * 2.0f) * 0.5f;
     }
     return c;

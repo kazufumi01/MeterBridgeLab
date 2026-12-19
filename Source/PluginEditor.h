@@ -37,6 +37,45 @@ private:
     juce::String tag, body;
 };
 
+/** A number you drag: up / right = larger (0.5 steps, Shift = 0.1), double-click or Option+click = back to the default. Flat, one line. */
+class DragValue : public juce::Component
+{
+public:
+    DragValue() { setMouseCursor (juce::MouseCursor::UpDownResizeCursor); }
+    std::function<void (float)> onChange;      // value while dragging
+    std::function<void()> onBegin, onEnd, onReset;
+    void set (float v, const juce::String& unit_) { if (v != value || unit_ != unit) { value = v; unit = unit_; repaint(); } }
+    void paint (juce::Graphics& g) override
+    {
+        using namespace jpk::flat;
+        g.setColour (isMouseOverOrDragging() ? col::selected : col::raised); g.fillRect (getLocalBounds());
+        g.setColour (col::target); g.setFont (mono (15.0f, true));
+        const auto t = (value < 0 ? juce::String::fromUTF8 ("\xe2\x88\x92") : (value > 0 ? juce::String ("+") : juce::String())) + juce::String (std::abs (value), 1);
+        g.drawText (t, getLocalBounds().withTrimmedLeft (8).withTrimmedRight (46), juce::Justification::centredLeft, false);
+        g.setColour (col::sub); g.setFont (sans (11.0f));
+        g.drawText (unit, getLocalBounds().withTrimmedRight (6), juce::Justification::centredRight, false);
+    }
+    void mouseDown (const juce::MouseEvent& e) override
+    {
+        if (e.mods.isAltDown()) { if (onReset) onReset(); return; }
+        start = value; if (onBegin) onBegin();
+    }
+    void mouseDrag (const juce::MouseEvent& e) override
+    {
+        if (e.mods.isAltDown()) return;
+        const float fine = e.mods.isShiftDown() ? 0.02f : 0.1f;                 // dB per pixel
+        const float d = (float) (-e.getDistanceFromDragStartY() + e.getDistanceFromDragStartX()) * fine;
+        const float step = e.mods.isShiftDown() ? 0.1f : 0.5f;
+        if (onChange) onChange (std::round ((start + d) / step) * step);
+    }
+    void mouseUp (const juce::MouseEvent& e) override { if (! e.mods.isAltDown() && onEnd) onEnd(); }
+    void mouseDoubleClick (const juce::MouseEvent&) override { if (onReset) onReset(); }
+    void mouseEnter (const juce::MouseEvent&) override { repaint(); }
+    void mouseExit (const juce::MouseEvent&) override { repaint(); }
+private:
+    float value = 0.0f, start = 0.0f; juce::String unit;
+};
+
 class MeterBridgeView : public juce::Component, private juce::Timer
 {
 public:
@@ -48,6 +87,7 @@ public:
     void mouseExit (const juce::MouseEvent&) override;
     void mouseDown (const juce::MouseEvent&) override;
     void tickForSnapshot() { proc.pumpForSnapshot(); timerCallback(); }
+    void previewSceneHelp() { help.previewFor (sceneBtn); }   // for screenshots
     void previewHelp (int i) { juce::Component* t[] { &refBtns[0], &judgeBtn, gainKnob.get(), &stopBtn }; help.previewFor (*t[juce::jlimit (0, 3, i)]); }   // screenshots
 
     ZoomButton zoom;
@@ -62,6 +102,8 @@ private:
     void applyMode();
     void judge();
     void setupHelp();
+    void showSceneMenu();
+    void paintTargetInfo (juce::Graphics&, juce::Rectangle<int>);
     bool ja() const { return proc.isJapanese(); }
     juce::String tr (const char* j, const char* e) const { return juce::String::fromUTF8 (ja() ? j : e); }
     const ms10::Mission& mission() const { return proc.isMyMix() ? ms10::myMixDisplay() : ms10::missionAt (proc.getMission()); }
@@ -100,7 +142,11 @@ private:
     FB levelBtn[3] { { "BEG", FB::Skin::Bar }, { "INT", FB::Skin::Bar }, { "ADV", FB::Skin::Bar } };
     FB stopBtn { "", FB::Skin::Hot }, demoBtn { "DEMO", FB::Skin::Hot }, trackBtn { "TRACK" }, sampleBtn { "SAMPLE" }, songBtn { "" };
     FB hintBtn { "HINT" }, judgeBtn { "JUDGE" }, revealBtn { "ANSWER", FB::Skin::Outline }, liveBtn { "LIVE SCORE" };
-    FB resetBtn { "RESET" }, targetBtn { "" }, suggestBtn { "" };
+    FB resetBtn { "RESET" }, suggestBtn { "" };
+    FB basisBtn[4] { { "LUFS" }, { "RMS" }, { "PEAK" }, { "VU" } };
+    FB sceneBtn { "SCENE" };
+    DragValue targetVal;
+    double vuAvg = -200.0;                   // smoothed VU (dB) for the TARGET difference
     FB refBtns[3] { { "-18" }, { "-14" }, { "-20" } };
     OptionButton optBtns[3];
     std::unique_ptr<AK> gainKnob;

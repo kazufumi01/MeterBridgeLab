@@ -7,6 +7,7 @@
 #include "SampleSource.h"
 #include "LabMission.h"
 #include "MyMix.h"
+#include "Targets.h"
 
 namespace mid
 {
@@ -14,10 +15,16 @@ static const char* vuRef  = "vuref";    // 0: −18, 1: −14, 2: −20 dBFS = 0
 static const char* target = "target";   // 0: −14 LUFS, 1: −16, 2: −23
 static const char* source = "source";   // 0 Input, 1 Demo, 2 Sample
 static const char* gain   = "gain";     // Input Gain, dB
+static const char* tbasis = "tbasis";   // TARGET basis: 0 LUFS (default), 1 RMS, 2 PEAK, 3 VU   (v1.1.5, appended)
+static const char* tvalue = "tvalue";   // TARGET value in the basis unit, dB (default −14 = the old −14 LUFS)
 }
 
 inline double vuRefDb (int i)  { static const double v[] = { -18.0, -14.0, -20.0 }; return v[juce::jlimit (0, 2, i)]; }
 inline double targetDb (int i) { static const double v[] = { -14.0, -16.0, -23.0 }; return v[juce::jlimit (0, 2, i)]; }
+/** Average VU that "Suggest gain" aims at: the middle of the −3 … +1 VU working range. */
+constexpr float kSuggestVu = -2.0f;
+/** Normalisation of Sample material (gated RMS, dBFS): demo level rule = average RMS −18 dBFS or lower, with room for the +1 to +2 dB offset. */
+constexpr float kSampleRmsDb = -21.0f;
 
 // Everything the meter bridge draws, copied out under a lock 30× per second
 struct Snapshot
@@ -35,7 +42,7 @@ struct Snapshot
 class ScoreMeter
 {
 public:
-    struct Reading { float vu = -200, peak = -200, lufsS = -200, tp = -200; bool valid = false; };
+    struct Reading { float vu = -200, peak = -200, lufsS = -200, tp = -200, rms = -200; bool valid = false; };
 
     void prepare (double fs)
     {
@@ -68,7 +75,7 @@ public:
             {
                 if (countSilence || acc.raw / count > 1.0e-9)   // skip silence (about −90 dBFS) unless it is part of the material (Demo loop)
                 {
-                    acc.e /= count; acc.vu /= count;
+                    acc.e /= count; acc.vu /= count; acc.raw /= 2.0 * count;   // raw: mean power per channel
                     ring[(size_t) pos] = acc; pos = (pos + 1) % window; filled = std::min (window, filled + 1);
                     compute();
                 }
@@ -78,7 +85,7 @@ public:
     }
     Reading read() const
     {
-        Reading r; r.vu = a[0].load(); r.peak = a[1].load(); r.lufsS = a[2].load(); r.tp = a[3].load(); r.valid = aValid.load();
+        Reading r; r.vu = a[0].load(); r.peak = a[1].load(); r.lufsS = a[2].load(); r.tp = a[3].load(); r.rms = a[4].load(); r.valid = aValid.load();
         return r;
     }
 
@@ -92,8 +99,9 @@ private:
     struct Block { double e = 0, vu = 0, peak = 0, tp = 0, raw = 0; };
     void compute()
     {
-        double e = 0, v = 0, pk = 0, t = 0;
-        for (int i = 0; i < filled; ++i) { const auto& b = ring[(size_t) i]; e += b.e; v += b.vu; pk = std::max (pk, b.peak); t = std::max (t, b.tp); }
+        double e = 0, v = 0, pk = 0, t = 0, rw = 0;
+        for (int i = 0; i < filled; ++i) { const auto& b = ring[(size_t) i]; e += b.e; v += b.vu; rw += b.raw; pk = std::max (pk, b.peak); t = std::max (t, b.tp); }
+        out.rms = rw > 0 ? (float) (10.0 * std::log10 (rw / filled)) : -200.0f;   // plain RMS (no weighting): 10 log10 of the mean power
         out.lufsS = (float) bridge::ldb (e / filled);
         out.vu = (float) bridge::toDb (v / filled);
         out.peak = (float) bridge::toDb (pk);
@@ -101,12 +109,12 @@ private:
         out.valid = filled >= window;
         publish();
     }
-    void publish() { a[0] = out.vu; a[1] = out.peak; a[2] = out.lufsS; a[3] = out.tp; aValid = out.valid; }
+    void publish() { a[0] = out.vu; a[1] = out.peak; a[2] = out.lufsS; a[3] = out.tp; a[4] = out.rms; aValid = out.valid; }
     bridge::KWeighting kw[2]; bridge::VU vu[2]; bridge::TruePeak tp[2];
     std::array<Block, kMaxBlocks> ring {}; int filled = 0, pos = 0, count = 0, blockLen = 4800;
     Block acc;
     Reading out;
-    std::atomic<float> a[4] { { -200.0f }, { -200.0f }, { -200.0f }, { -200.0f } }; std::atomic<bool> aValid { false };
+    std::atomic<float> a[5] { { -200.0f }, { -200.0f }, { -200.0f }, { -200.0f }, { -200.0f } }; std::atomic<bool> aValid { false };
 };
 
 class MeterBridgeProcessor : public juce::AudioProcessor, private juce::Timer
@@ -143,7 +151,12 @@ public:
     bool isMyMix() const { return modeA.load() == 0; }
     void setMode (jpk::lab::Mode m);                 // Lessons keep your Input Gain / VU reference and give them back
     std::vector<jpk::lab::GuideItem> guideItems() const;   // from the 3 s scoring meter (message thread)
-    float suggestedGain() const;                     // Input Gain that puts the average VU at 0 VU (0.5 dB steps), or NaN
+    float suggestedGain() const;                     // Input Gain that puts the average VU at kSuggestVu (0.5 dB steps), or NaN
+
+    // ---- TARGET line (display aid): basis (LUFS / RMS / PEAK / VU) and value
+    int targetBasis() const { return (int) apvts.getRawParameterValue (mid::tbasis)->load(); }
+    float targetValue() const { return apvts.getRawParameterValue (mid::tvalue)->load(); }
+    void setTarget (int basis, float value);         // message thread
 
     void copySnapshot (Snapshot& s) { const juce::SpinLock::ScopedLockType l (snapLock); s = snap; }
     void requestReset() { resetRequested = true; }
@@ -201,6 +214,8 @@ private:
     void resetGain();
     void renderInternal (juce::AudioBuffer<float>& b, int n, const ms10::Challenge& c);
     void resetBridge();
+    void migrateTarget (bool stateHasValue);
+    int lastTargetIdx = 0;
     std::atomic<int> modeA { 0 };
 
     double sr = 48000;

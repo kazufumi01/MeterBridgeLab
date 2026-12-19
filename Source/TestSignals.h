@@ -4,9 +4,9 @@
 
 // =============================================================================
 //  Test signals for the experiments
-//    0 Sine 1 kHz, peak −18 dBFS      1 Tone bursts 5/10/50/300/1000 ms
-//    2 Pink noise −20 dBFS RMS        3 Beat (86 BPM, swing, peak −6 dBFS)
-//    4 Inter-sample peak: fs/4 tone, samples at −1 dBFS, true peak +2 dBTP
+//    0 Sine 1 kHz, RMS −18 dBFS (peak −15 = 0 VU)      1 Tone bursts 5/10/50/300/1000 ms
+//    2 Pink noise −20 dBFS RMS        3 Beat (86 BPM, swing, peak −9 dBFS)
+//    4 Inter-sample peak: fs/4 tone, samples at −22 dBFS, true peak −19 dBTP (VU about −4)
 // =============================================================================
 class TestSignals
 {
@@ -23,7 +23,7 @@ public:
     void fill (int kind, juce::AudioBuffer<float>& b)
     {
         const int N = b.getNumSamples(), C = b.getNumChannels();
-        const double a18 = std::pow (10.0, -18.0 / 20.0);
+        const double a18 = std::pow (10.0, -15.0 / 20.0);   // peak −15 dBFS = −18 dBFS RMS = 0 VU (VU calibration 1.1.6)
         for (int i = 0; i < N; ++i)
         {
             float l = 0, r = 0;
@@ -51,7 +51,7 @@ public:
                 case Beat: l = beat.getSample (0, (int) (pos % beat.getNumSamples())); r = beat.getSample (1, (int) (pos % beat.getNumSamples())); break;
                 case ISP:
                 {
-                    const double A = std::pow (10.0, -1.0 / 20.0) * std::sqrt (2.0);
+                    const double A = std::pow (10.0, -22.0 / 20.0) * std::sqrt (2.0);
                     l = r = (float) (A * std::sin (bridge::kPi / 2.0 * (double) (n % 4) + bridge::kPi / 4.0));
                     break;
                 }
@@ -184,7 +184,7 @@ private:
             }
         }
         const float pk = beat.getMagnitude (0, len);
-        if (pk > 0) beat.applyGain ((float) std::pow (10.0, -6.0 / 20.0) / pk);
+        if (pk > 0) beat.applyGain ((float) std::pow (10.0, -9.0 / 20.0) / pk);
     }
 
     double fs = 48000, phase = 0; long long n = 0, pos = 0;

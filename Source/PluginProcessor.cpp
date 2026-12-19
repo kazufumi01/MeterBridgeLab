@@ -10,6 +10,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout MeterBridgeProcessor::layout
     l.add (std::make_unique<AudioParameterChoice> (ParameterID { mid::source, 1 }, "Source", StringArray { "Input", "Demo", "Sample" }, 1));
     l.add (std::make_unique<AudioParameterFloat> (ParameterID { mid::gain, 1 }, "Input Gain", NormalisableRange<float> (-24.0f, 24.0f, 0.1f), 0.0f,
                                                   AudioParameterFloatAttributes().withLabel ("dB")));
+    l.add (std::make_unique<AudioParameterChoice> (ParameterID { mid::tbasis, 1 }, "Target basis", StringArray { "LUFS", "RMS", "PEAK", "VU" }, 0));
+    l.add (std::make_unique<AudioParameterFloat> (ParameterID { mid::tvalue, 1 }, "Target value", NormalisableRange<float> (-36.0f, 3.0f, 0.1f), -14.0f,
+                                                  AudioParameterFloatAttributes().withLabel ("dB")));
     return l;
 }
 
@@ -48,7 +51,7 @@ void MeterBridgeProcessor::prepareToPlay (double sampleRate, int samplesPerBlock
     resetBridge();
     blockLen = (int) std::round (sr * 0.1);
     appliedVersion = -1;
-    if (uiState.hasProperty ("sampleFile")) samples.load (juce::File (uiState.getProperty ("sampleFile").toString()), sr, nullptr, -18.0f);
+    if (uiState.hasProperty ("sampleFile")) samples.load (juce::File (uiState.getProperty ("sampleFile").toString()), sr, nullptr, kSampleRmsDb);
 }
 
 void MeterBridgeProcessor::resetBridge()
@@ -97,7 +100,7 @@ void MeterBridgeProcessor::retry()
 
 bool MeterBridgeProcessor::loadSample (const juce::File& f)
 {
-    if (! samples.load (f, sr, nullptr, -18.0f)) return false;
+    if (! samples.load (f, sr, nullptr, kSampleRmsDb)) return false;
     uiState.setProperty ("sampleFile", f.getFullPathName(), nullptr);
     scoreResetPending = true;
     return true;
@@ -127,7 +130,7 @@ float MeterBridgeProcessor::suggestedGain() const
 {
     const auto pre = preMeter.read();
     if (! isMyMix() || ! pre.valid || pre.vu < -150.0f) return std::numeric_limits<float>::quiet_NaN();
-    return juce::jlimit (-24.0f, 24.0f, std::round (-pre.vu * 2.0f) * 0.5f);
+    return juce::jlimit (-24.0f, 24.0f, std::round ((kSuggestVu - pre.vu) * 2.0f) * 0.5f);
 }
 
 std::vector<jpk::lab::GuideItem> MeterBridgeProcessor::guideItems() const
@@ -164,11 +167,29 @@ std::vector<jpk::lab::GuideItem> MeterBridgeProcessor::guideItems() const
         }
         g.push_back (it);
     }
-    {   // loudness against the target line (value only)
-        const float t = (float) targetDb ((int) apvts.getRawParameterValue (mid::target)->load());
-        g.push_back ({ T { "LUFS S（差）", "LUFS S (diff)" }, ok ? num (r.lufsS, "LUFS") + juce::String (" (") + juce::String (r.lufsS - t, 1) + ")" : juce::String(), Lamp::Off, {} });
+    {   // the chosen TARGET line (value and difference only, no lamp)
+        const int b = targetBasis(); const float t = targetValue();
+        const float v = b == ms10::BLufs ? r.lufsS : b == ms10::BRms ? r.rms : b == ms10::BPeak ? r.peak : r.vu;
+        const char* nj[] { "LUFS S（差）", "RMS（差）", "Peak（差）", "平均 VU（差）" };
+        const char* ne[] { "LUFS S (diff)", "RMS (diff)", "Peak (diff)", "Average VU (diff)" };
+        g.push_back ({ T { nj[b], ne[b] }, ok ? num (v, ms10::basisUnit (b)) + juce::String (" (") + juce::String (v - t, 1) + ")" : juce::String(), Lamp::Off, {} });
     }
     return g;
+}
+
+void MeterBridgeProcessor::setTarget (int basis, float value)
+{
+    basis = juce::jlimit (0, ms10::kNumBasis - 1, basis);
+    if (auto* pb = apvts.getParameter (mid::tbasis)) { pb->beginChangeGesture(); pb->setValueNotifyingHost (pb->convertTo0to1 ((float) basis)); pb->endChangeGesture(); }
+    if (auto* pv = apvts.getParameter (mid::tvalue)) { pv->beginChangeGesture(); pv->setValueNotifyingHost (pv->convertTo0to1 (ms10::clampTarget (basis, value))); pv->endChangeGesture(); }
+}
+
+/** Old sessions only know the "Target" choice (−14 / −16 / −23 LUFS): carry it over to the new basis / value pair. Also follows host changes of the old parameter. */
+void MeterBridgeProcessor::migrateTarget (bool stateHasValue)
+{
+    const int idx = (int) apvts.getRawParameterValue (mid::target)->load();
+    if (! stateHasValue) setTarget (ms10::BLufs, (float) targetDb (idx));
+    lastTargetIdx = idx;
 }
 
 bool MeterBridgeProcessor::internalSource() const
@@ -218,7 +239,7 @@ void MeterBridgeProcessor::renderInternal (juce::AudioBuffer<float>& b, int n, c
     if (src == 2) { samples.render (b, 2, n); return; }
     float* L = b.getWritePointer (0); float* R = b.getWritePointer (1);
     float l4[4], r4[4];
-    // Demo levels leave headroom so that a hidden boost (up to +6 dB) still stays under 0 dBFS:
+    // Demo levels leave headroom so that a hidden boost (up to +2 dB, see makeChallenge) keeps the peak under −6 dBFS and the RMS under −18 dBFS:
     // the whole beat = the four parts summed at −12 dB, a single part at −6 dB
     if (c.stem < 0 || c.stem > 3)
         for (int i = 0; i < n; ++i) { stems.getSampleFrame (i, l4, r4); L[i] = 0.25f * (l4[0] + l4[1] + l4[2] + l4[3]); R[i] = 0.25f * (r4[0] + r4[1] + r4[2] + r4[3]); }
@@ -344,6 +365,7 @@ void MeterBridgeProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
 
 void MeterBridgeProcessor::timerCallback()
 {
+    if ((int) apvts.getRawParameterValue (mid::target)->load() != lastTargetIdx) migrateTarget (false);   // the old Target parameter was moved (host automation)
     if (autoSwitchPending.exchange (false) && ! isMyMix() && ms10::missionAt (challenge.mission).kind != ms10::Kind::Quiz)
     {
         playing = false;
@@ -402,7 +424,11 @@ void MeterBridgeProcessor::setStateInformation (const void* data, int size)
     {
         auto root = juce::ValueTree::fromXml (*xml);
         auto p = root.getChildWithName (apvts.state.getType());
-        if (p.isValid()) apvts.replaceState (p);
+        if (p.isValid())
+        {
+            const bool hasTarget = p.getChildWithProperty ("id", juce::String (mid::tvalue)).isValid();   // check before replaceState adds the missing nodes
+            apvts.replaceState (p); migrateTarget (hasTarget);
+        }
         auto u = root.getChildWithName ("UI");
         if (u.isValid()) uiState.copyPropertiesFrom (u, nullptr);
         challenge = ms10::makeChallenge (std::min ((int) uiState.getProperty ("mission", 0), ms10::numLessons() - 1), (uint32_t) (int) uiState.getProperty ("seed", 1));

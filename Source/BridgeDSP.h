@@ -80,7 +80,9 @@ struct TruePeak
     }
 };
 
-// VU: 2nd-order mechanical model, 300 ms to 99 %, ~1 % overshoot
+// VU: 2nd-order mechanical model, 300 ms to 99 %, ~1 % overshoot.
+// Calibration (MSN010 1.1.6 / jpk-lab-core 0.1.21): sine RMS = reference level reads 0 VU (same constant as meter::VU in MeterDSP.h).
+constexpr double kVuDrive = 1.5707963 / 1.41421356237;   // (pi/2) / sqrt(2)
 struct VU
 {
     double x = 0, v = 0, dt = 1.0 / 48000;
@@ -88,7 +90,7 @@ struct VU
     inline void process (double in)
     {
         const double W = 13.2, z = 0.8;
-        const double drive = std::abs (in) * 1.5707963;
+        const double drive = std::abs (in) * kVuDrive;
         v += (W * W * (drive - x) - 2.0 * z * W * v) * dt;
         x += v * dt;
     }

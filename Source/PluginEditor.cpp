@@ -23,7 +23,7 @@ MeterBridgeView::MeterBridgeView (MeterBridgeProcessor& p) : proc (p)
 {
     setLookAndFeel (&lnf);
     for (auto* b : std::initializer_list<juce::Component*> { &picker, &prevBtn, &nextBtn, &retryBtn, &newBtn, &langBtn, &modeLessonBtn, &modeMyBtn, &levelBtn[0], &levelBtn[1], &levelBtn[2],
-                                                              &stopBtn, &demoBtn, &trackBtn, &sampleBtn, &songBtn, &hintBtn, &judgeBtn, &revealBtn, &liveBtn, &resetBtn, &targetBtn, &suggestBtn,
+                                                              &stopBtn, &demoBtn, &trackBtn, &sampleBtn, &songBtn, &hintBtn, &judgeBtn, &revealBtn, &liveBtn, &resetBtn, &suggestBtn, &basisBtn[0], &basisBtn[1], &basisBtn[2], &basisBtn[3], &sceneBtn, &targetVal,
                                                               &refBtns[0], &refBtns[1], &refBtns[2], &optBtns[0], &optBtns[1], &optBtns[2], &zoom, &credit })
         addAndMakeVisible (b);
     addAndMakeVisible (help);
@@ -51,8 +51,21 @@ MeterBridgeView::MeterBridgeView (MeterBridgeProcessor& p) : proc (p)
     modeLessonBtn.onClick = [this] { proc.setMode (jpk::lab::Mode::Lessons); applyMode(); };
     suggestBtn.onClick = [this] { const float g = proc.suggestedGain(); if (std::isfinite (g)) setParam (mid::gain, g); };
     resetBtn.onClick = [this] { proc.requestReset(); for (int c = 0; c < 2; ++c) hPeak[c] = hTP[c] = dPeak[c] = dTP[c] = -200; };
-    targetBtn.setShowDot (false); targetBtn.setTracking (0.04f);
-    targetBtn.onClick = [this] { setParam (mid::target, (float) (((int) param (mid::target) + 1) % 3)); };
+    for (int i = 0; i < 4; ++i)
+    {
+        basisBtn[i].setTracking (0.04f); basisBtn[i].setShowDot (false);
+        basisBtn[i].onClick = [this, i] { if (proc.targetBasis() != i) proc.setTarget (i, ms10::basisDefault (i)); };
+    }
+    sceneBtn.setTracking (0.04f); sceneBtn.setShowDot (false);
+    sceneBtn.onClick = [this] { showSceneMenu(); };
+    targetVal.onBegin = [this] { if (auto* p = proc.apvts.getParameter (mid::tvalue)) p->beginChangeGesture(); };
+    targetVal.onEnd   = [this] { if (auto* p = proc.apvts.getParameter (mid::tvalue)) p->endChangeGesture(); };
+    targetVal.onChange = [this] (float v)
+    {
+        const int b = proc.targetBasis();
+        if (auto* p = proc.apvts.getParameter (mid::tvalue)) p->setValueNotifyingHost (p->convertTo0to1 (ms10::clampTarget (b, v)));
+    };
+    targetVal.onReset = [this] { const int b = proc.targetBasis(); proc.setTarget (b, ms10::basisDefault (b)); };
     for (int i = 0; i < 3; ++i)
     {
         refBtns[i].setTracking (0.04f);
@@ -239,7 +252,13 @@ void MeterBridgeView::timerCallback()
 
     const int ref = (int) param (mid::vuRef);
     for (int i = 0; i < 3; ++i) refBtns[i].setToggleState (ref == i, juce::dontSendNotification);
-    targetBtn.setButtonText ("TARGET " + num (targetDb ((int) param (mid::target)), 0) + " LUFS");
+    {
+        const int tb = proc.targetBasis();
+        for (int i = 0; i < 4; ++i) basisBtn[i].setToggleState (tb == i, juce::dontSendNotification);
+        targetVal.set (proc.targetValue(), ms10::basisUnit (tb));
+        const double vdb = std::max (s.vu[0], s.vu[1]) > 1e-6 ? 20.0 * std::log10 (std::max (s.vu[0], s.vu[1])) : -200.0;
+        vuAvg = vdb < -150 ? -200.0 : (vuAvg < -150 ? vdb : vuAvg + 0.03 * (vdb - vuAvg));
+    }
     suggestBtn.setEnabled (std::isfinite (proc.suggestedGain()));
     if (proc.isMyMix())
     {
@@ -394,8 +413,9 @@ void MeterBridgeView::paintLevels (juce::Graphics& g)
     if (s.burst >= 0)
     {
         static const char* b[] { "5 ms", "10 ms", "50 ms", "300 ms", "1000 ms" };
-        drawCaps (g, "BURST " + juce::String (b[juce::jlimit (0, 4, s.burst)]), { r.getRight() - 216, r.getY() + 16, 200, 14 }, col::target, juce::Justification::centredRight);
+        drawCaps (g, "BURST " + juce::String (b[juce::jlimit (0, 4, s.burst)]), { r.getX() + 150, r.getY() + 16, 200, 14 }, col::target, juce::Justification::centredLeft);
     }
+    paintTargetInfo (g, { r.getX() + 596, r.getY() + 56, r.getWidth() - 596 - 16, r.getHeight() - 56 - 66 });
     const float top = (float) r.getY() + 58.0f, bottom = (float) r.getBottom() - 66.0f;
     const float ax = (float) r.getX() + 52.0f, x0 = ax + 22.0f;
     auto yOf = [&] (double db) { return bottom - (bottom - top) * fracDb (db); };
@@ -429,6 +449,11 @@ void MeterBridgeView::paintLevels (juce::Graphics& g)
         if (gr_.hold != nullptr)
             for (int c = 0; c < 2; ++c) if (gr_.hold[c] > -60)
             { g.setColour (gr_.hold[c] > -1.0 ? col::gr : col::text); g.fillRect (x + (float) c * (float) dim::meterPitch - 3.0f, yOf (gr_.hold[c]) - 1.0f, (float) dim::meterBarW + 6.0f, 2.0f); }
+        {   // TARGET line on the bars that carry the chosen basis (RMS: RMS; PEAK: peak and true peak)
+            const int tb = proc.targetBasis();
+            if ((tb == ms10::BRms && juce::String (gr_.name) == "RMS") || (tb == ms10::BPeak && gr_.hot))
+            { g.setColour (col::target); g.fillRect (x - 6.0f, yOf (proc.targetValue()) - 1.0f, pair + 12.0f, 2.0f); }
+        }
         const bool on = gr_.badge > 0 && badgeActive (gr_.badge);
         drawCaps (g, gr_.name, juce::Rectangle<int> ((int) x - 10, (int) bottom + 36, (int) pair + 20, 14), on ? col::target : col::sub, juce::Justification::centred);
         g.setColour (col::sub); g.setFont (sans (11.0f));
@@ -437,13 +462,17 @@ void MeterBridgeView::paintLevels (juce::Graphics& g)
     }
     x += 16.0f - gapG + gapG;   // LUFS group
     {
-        const double tgt = targetDb ((int) param (mid::target));
+        const double tgt = proc.targetValue();
+        const bool lufsT = proc.targetBasis() == ms10::BLufs;
         std::vector<VBar> bars;
         bars.push_back ({ num (s.M), "M", "", fracDb (s.M), false, col::text });
         bars.push_back ({ num (s.S), "S", "", fracDb (s.S), false, col::text });
         drawVBars (g, x, top, bottom, bars);
-        g.setColour (col::target); g.fillRect (x - 6.0f, yOf (tgt) - 1.0f, pair + 12.0f, 2.0f);
-        g.setFont (sans (11.0f)); g.drawText ("TARGET", juce::Rectangle<float> (x + pair + 8.0f, yOf (tgt) - 7.0f, 56.0f, 14.0f).toNearestInt(), juce::Justification::centredLeft, false);
+        if (lufsT)
+        {
+            g.setColour (col::target); g.fillRect (x - 6.0f, yOf (tgt) - 1.0f, pair + 12.0f, 2.0f);
+            g.setFont (sans (11.0f)); g.drawText ("TARGET", juce::Rectangle<float> (x + pair + 8.0f, yOf (tgt) - 7.0f, 56.0f, 14.0f).toNearestInt(), juce::Justification::centredLeft, false);
+        }
         const bool on = badgeActive (3);
         drawCaps (g, "LOUDNESS", juce::Rectangle<int> ((int) x - 10, (int) bottom + 36, (int) pair + 20, 14), on ? col::target : col::sub, juce::Justification::centred);
         g.setColour (col::sub); g.setFont (sans (11.0f)); g.drawText ("LUFS", juce::Rectangle<int> ((int) x - 10, (int) bottom + 20, (int) pair + 20, 14), juce::Justification::centred, false);
@@ -485,7 +514,8 @@ void MeterBridgeView::paintHistory (juce::Graphics& g)
         g.setColour (col::data.withAlpha (0.22f)); g.fillPath (sf);
         g.setColour (col::data); g.strokePath (sl, juce::PathStrokeType (1.8f));
     }
-    const double tgt = targetDb ((int) param (mid::target));
+    const double tgt = proc.targetValue();
+    if (proc.targetBasis() == ms10::BLufs)
     {
         juce::Path dash, tl; const float pat[] { 6.0f, 4.0f };
         tl.startNewSubPath (w.getX(), yOf (tgt)); tl.lineTo (w.getRight(), yOf (tgt));
@@ -582,6 +612,16 @@ void MeterBridgeView::paintVU (juce::Graphics& g)
         sp.valueText = db > -40.0 ? num (db, 1, true) + " VU" : kDash;
         auto a = juce::Rectangle<int> (vuArea.getX() + 16, vuArea.getY() + 40 + c * 136, vuArea.getWidth() - 32, 128);
         drawFlatVU (g, a, sp);
+        if (proc.targetBasis() == ms10::BVu)
+        {   // TARGET tick on the dial (same geometry as drawFlatVU)
+            const float half = 1.20f, W = (float) a.getWidth();
+            const float Rr = juce::jmax (20.0f, juce::jmin (W * 0.5f - 24.0f, (float) a.getHeight() - 66.0f));
+            const juce::Point<float> pivot ((float) a.getCentreX(), (float) a.getY() + 24.0f + Rr);
+            const float pos = juce::jlimit (0.0f, 1.0f, frac (proc.targetValue()));
+            const float ang = (pos * 2.0f - 1.0f) * half;
+            auto pt = [&] (float rad) { return juce::Point<float> (pivot.x + rad * std::sin (ang), pivot.y - rad * std::cos (ang)); };
+            g.setColour (col::target); g.drawLine ({ pt (Rr - 6.0f), pt (Rr + 12.0f) }, 3.0f);
+        }
         drawCaps (g, c == 0 ? "L" : "R", { a.getX(), a.getY() + 4, 20, 14 }, col::sub);
     }
 }
@@ -642,6 +682,55 @@ void MeterBridgeView::mouseDown (const juce::MouseEvent& e)
     if (! proc.isMyMix() && autoR.contains (e.getPosition())) { proc.setAutoSource (! proc.isAutoSource()); repaint (autoR); }
 }
 
+void MeterBridgeView::showSceneMenu()
+{
+    juce::PopupMenu m;
+    const auto& p = ms10::targetPresets();
+    const int cur = ms10::findPreset (proc.targetBasis(), proc.targetValue());
+    int lastBasis = -1;
+    for (int i = 0; i < (int) p.size(); ++i)
+    {
+        const auto& t = p[(size_t) i];
+        if (t.basis != lastBasis) { if (lastBasis >= 0) m.addSeparator(); m.addSectionHeader (ms10::basisName (t.basis)); lastBasis = t.basis; }
+        m.addItem (i + 1, num (t.value, 1, true) + " " + ms10::basisUnit (t.basis) + "   " + t.name.get (ja()), true, i == cur);
+    }
+    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&sceneBtn), [this] (int r)
+    {
+        const auto& pr = ms10::targetPresets();
+        if (r >= 1 && r <= (int) pr.size()) proc.setTarget (pr[(size_t) (r - 1)].basis, pr[(size_t) (r - 1)].value);
+    });
+}
+
+/** Right column of LEVELS: which scene the target is for, how far the meter is from it, and when to pick it. */
+void MeterBridgeView::paintTargetInfo (juce::Graphics& g, juce::Rectangle<int> r)
+{
+    const int b = proc.targetBasis(); const float t = proc.targetValue();
+    const int pi = ms10::findPreset (b, t);
+    double now = -200.0;
+    switch (b)
+    {
+        case ms10::BLufs: now = s.S; break;
+        case ms10::BRms:  now = std::max (s.rms[0], s.rms[1]); break;
+        case ms10::BPeak: now = std::max (hPeak[0], hPeak[1]); break;
+        default:          now = vuAvg; break;
+    }
+    const char* nm[4] { "S (3 s)", "RMS", "PEAK hold", "VU average" };
+    drawCaps (g, u8 ("TARGET \xc2\xb7 ") + ms10::basisName (b), r.removeFromTop (14), col::target);
+    r.removeFromTop (6);
+    g.setColour (col::text); g.setFont (sans (13.0f, true));
+    const auto scene = pi >= 0 ? ms10::targetPresets()[(size_t) pi].name.get (ja()) : tr ("自分の値", "Custom");
+    drawLines (g, scene, r.removeFromTop (36), sans (13.0f, true), col::text, 2, 1.3f);
+    r.removeFromTop (6);
+    g.setColour (col::sub); g.setFont (sans (11.0f));
+    g.drawText (juce::String (nm[b]) + " " + (now > -150 ? num (now, 1, true) : kDash) + " " + ms10::basisUnit (b), r.removeFromTop (15), juce::Justification::centredLeft, false);
+    const bool have = now > -150; const double diff = now - t;
+    g.setColour (! have ? col::sub : (std::abs (diff) <= 0.5 ? col::text : col::target)); g.setFont (mono (20.0f, true));
+    g.drawText (have ? juce::String ("DIFF ") + num (diff, 1, true) + " dB" : juce::String ("DIFF ") + kDash, r.removeFromTop (26), juce::Justification::centredLeft, false);
+    r.removeFromTop (6);
+    const auto use = pi >= 0 ? ms10::targetPresets()[(size_t) pi].use.get (ja()) : ms10::customUse().get (ja());
+    drawLines (g, use, r, sans (12.0f), col::sub, juce::jmax (1, r.getHeight() / 17), 1.4f);
+}
+
 void MeterBridgeView::setupHelp()
 {
     help.isOn = [this] { return helpOn; };
@@ -659,10 +748,35 @@ void MeterBridgeView::setupHelp()
     help.attach (sampleBtn, "SAMPLE", u8 ("自分の音声ファイル（素材フォルダ）を入力にします。"), u8 ("Use your own audio file from the sample folder as the input."));
     help.attach (songBtn, "SOURCE", u8 ("いま入力になっている素材。SAMPLE のときはクリックで素材を選びます。"), u8 ("The material now used as the input. With SAMPLE, click to choose a file."));
     help.attach (resetBtn, "RESET", u8 ("Integrated（全体）と最大値を測り直します。"), u8 ("Restart Integrated and the maximum values."));
-    help.attach (targetBtn, "TARGET", u8 ("履歴グラフと LOUDNESS の目標線。クリックで −14 / −16 / −23 LUFS を切り替えます。"), u8 ("Target line for the loudness bars and the history. Click to cycle −14 / −16 / −23 LUFS."));
+    {
+        const char* bj[4] { "目標を LUFS（聴感の大きさ、Short-term）で決めます。配信・放送の基準はこれ。LOUDNESS の棒と履歴グラフに目標線が出ます。",
+                            "目標を RMS（平均の大きさ、300 ms）で決めます。ミックスの平均を揃えるとき。RMS の棒に目標線が出ます。",
+                            "目標を PEAK（瞬間の最大）で決めます。余白・クリップ対策に。PEAK と TRUE PEAK の棒に目標線が出ます。",
+                            "目標を VU（針の平均）で決めます。−3〜+1 が MIX の出発点。VU の目盛りに金色の印が出ます。" };
+        const char* be[4] { "Set the target in LUFS (perceived loudness, short-term). The streaming and broadcast standard. A line appears on the LOUDNESS bars and the history.",
+                            "Set the target in RMS (average level, 300 ms). For levelling the average of a mix. A line appears on the RMS bars.",
+                            "Set the target in PEAK (instant maximum). For headroom and clipping. A line appears on the PEAK and TRUE PEAK bars.",
+                            "Set the target in VU (average needle). −3 to +1 is the MIX start range. A gold mark appears on the VU dial." };
+        for (int i = 0; i < 4; ++i) help.attach (basisBtn[i], juce::String ("TARGET · ") + ms10::basisName (i), u8 (bj[i]), u8 (be[i]));
+    }
+    help.attach (targetVal, "TARGET VALUE", u8 ("目標の数値。上下（または左右）にドラッグで 0.5 刻み、Shift で 0.1 刻み。ダブルクリック／Option+クリックで基準の値に戻ります。"),
+                 u8 ("The target number. Drag up/down (or left/right) in 0.5 steps, Shift for 0.1. Double-click or Option+click returns to the basis default."));
+    help.attach (sceneBtn, u8 ("SCENE \xc2\xb7 START LEVELS"),
+                 u8 ("場面から目標を選びます。MIX START は、MIX を始める出発点です。\n"
+                     "Peak  −12〜−6 dBFS（上限 −6）\nVU  0 VU 前後（−3〜+1）\nRMS  −21〜−18 dBFS 前後（−18 が基準）\nLUFS-M  −21〜−18（参考）\n\n"
+                     "・唯一の正解ではありません。学習を安全に始める出発点です。\n"
+                     "・打楽器は Peak 優先。Peak −10〜−6 で VU/RMS が −24〜−30 まで低くても正常。持続音は Peak −12 以下でも VU/RMS が 0 VU を超えることがあります。\n"
+                     "・最後は耳。メーターから目を離して決めます。\n\n"
+                     "0 VU = −18 dBFS は JAPRS のマルチトラック録音向け推奨。−20 を使う環境もあります。"),
+                 u8 ("Pick a target by scene. MIX START is where a mix begins.\n"
+                     "Peak  -12 to -6 dBFS (ceiling -6)\nVU  around 0 VU (-3 to +1)\nRMS  about -21 to -18 dBFS (-18 is the reference)\nLUFS-M  -21 to -18 (a guide)\n\n"
+                     "- Not the one right answer: a safe place to start learning.\n"
+                     "- Drums: Peak first. At Peak -10 to -6 the VU/RMS may read as low as -24 to -30 and that is normal. Sustained sounds can pass 0 VU even with Peak under -12.\n"
+                     "- Decide by ear in the end: look away from the meters.\n\n"
+                     "0 VU = -18 dBFS is the JAPRS recommendation for multitrack recording. Some places use -20."));
     help.attach (suggestBtn, "SUGGEST GAIN", u8 ("直近3秒の平均 VU を 0 VU に合わせるゲインを 0.5 dB 刻みで入れます。"), u8 ("Sets the gain that brings the last 3 s average to 0 VU (0.5 dB steps)."));
-    const char* rj[3] { "−18 dBFS を 0 VU にします（標準）。", "−14 dBFS を 0 VU にします。", "−20 dBFS を 0 VU にします。" };
-    const char* re[3] { "Make -18 dBFS read 0 VU (standard).", "Make -14 dBFS read 0 VU.", "Make -20 dBFS read 0 VU." };
+    const char* rj[3] { "−18 dBFS RMS を 0 VU にします（標準）。", "−14 dBFS RMS を 0 VU にします。", "−20 dBFS RMS を 0 VU にします。" };
+    const char* re[3] { "Make -18 dBFS RMS read 0 VU (standard).", "Make -14 dBFS RMS read 0 VU.", "Make -20 dBFS RMS read 0 VU." };
     const char* rt[3] { "VU 0 = -18", "VU 0 = -14", "VU 0 = -20" };
     for (int i = 0; i < 3; ++i) help.attach (refBtns[i], rt[i], u8 (rj[i]), u8 (re[i]));
     const char* oj[3] { "答え A。", "答え B。", "答え C。" };
@@ -837,6 +951,12 @@ void MeterBridgeView::resized()
         }
     }
 
+    // ---- TARGET strip (top right of LEVELS)
+    {
+        auto st = juce::Rectangle<int> (levelsArea.getRight() - 16 - 404, levelsArea.getY() + 7, 404, 28);
+        for (int i = 0; i < 4; ++i) { basisBtn[i].setBounds (st.removeFromLeft (50)); st.removeFromLeft (dim::btnGap); }
+        st.removeFromLeft (6); targetVal.setBounds (st.removeFromLeft (108)); st.removeFromLeft (dim::btnGap); sceneBtn.setBounds (st);
+    }
     // ---- tools
     {
         const int kx = toolsArea.getX() + 24, ky = toolsArea.getY() + 40;
@@ -878,7 +998,7 @@ void MeterBridgeView::resized()
         for (int i = 0; i < 3; ++i) { refBtns[i].setBounds (ref.removeFromLeft (w3)); ref.removeFromLeft (dim::btnGap); }
         r.removeFromTop (dim::btnGap);
         auto t = r.removeFromTop (dim::btnH);
-        resetBtn.setBounds (t.removeFromRight (72)); t.removeFromRight (dim::btnGap); targetBtn.setBounds (t);
+        resetBtn.setBounds (t);
     };
     if (proc.isMyMix())
     {
