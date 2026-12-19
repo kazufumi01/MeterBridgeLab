@@ -76,9 +76,33 @@ int main (int argc, char** argv)
         check (std::isfinite (sg) && sg > 0.0f, "a quiet input gets a positive suggested gain");
         qset (mid::gain, sg);
         for (int k = 0; k < 400; ++k) { sine (in, 0.0708f); out.makeCopyOf (in); q.processBlock (out, midi); }
-        check (std::abs (q.yourReading().vu) < 0.5f + 0.01f, "after applying the suggestion the average VU is 0 (within 0.5)");
+        check (std::abs (q.yourReading().vu - kSuggestVu) < 0.5f + 0.01f, "after applying the suggestion the average VU is -2 (within 0.5)");
         auto gi = q.guideItems();
         check (gi.size() == 4 && gi[0].lamp == jpk::lab::Lamp::Green, "after applying it the average-VU lamp is green");
+        // TARGET: default = the old -14 LUFS line; basis / value round trip; an old session (only "Target") carries over
+        check (q.targetBasis() == ms10::BLufs && std::abs (q.targetValue() + 14.0f) < 0.05f, "TARGET defaults to LUFS -14 (as before)");
+        q.setTarget (ms10::BPeak, -6.0f);
+        check (q.targetBasis() == ms10::BPeak && std::abs (q.targetValue() + 6.0f) < 0.05f, "TARGET can be PEAK -6");
+        q.setTarget (ms10::BVu, 9.0f);
+        check (std::abs (q.targetValue() - 3.0f) < 0.05f, "TARGET value is clamped to the basis range (VU max +3)");
+        q.setTarget (ms10::BRms, -18.0f);
+        { juce::MemoryBlock tb; q.getStateInformation (tb); MeterBridgeProcessor t2; t2.setPlayConfigDetails (2, 2, 48000.0, 512); t2.prepareToPlay (48000.0, 512);
+          t2.setStateInformation (tb.getData(), (int) tb.getSize());
+          check (t2.targetBasis() == ms10::BRms && std::abs (t2.targetValue() + 18.0f) < 0.05f, "TARGET is saved in the session"); }
+        { MeterBridgeProcessor o; o.setPlayConfigDetails (2, 2, 48000.0, 512); o.prepareToPlay (48000.0, 512);
+          { auto* x = o.apvts.getParameter (mid::target); x->setValueNotifyingHost (x->convertTo0to1 (2.0f)); }
+          juce::MemoryBlock ob; o.getStateInformation (ob);
+          // strip the new parameters from the saved state = a session from before 1.1.5
+          if (auto xml = juce::AudioProcessor::getXmlFromBinary (ob.getData(), (int) ob.getSize()))
+          {
+              auto root = juce::ValueTree::fromXml (*xml); auto ps = root.getChildWithName (o.apvts.state.getType());
+              for (int i = ps.getNumChildren() - 1; i >= 0; --i) { const auto id = ps.getChild (i).getProperty ("id").toString(); if (id == mid::tvalue || id == mid::tbasis) ps.removeChild (i, nullptr); }
+              juce::MemoryBlock old; if (auto x2 = root.createXml()) juce::AudioProcessor::copyXmlToBinary (*x2, old);
+              MeterBridgeProcessor n; n.setPlayConfigDetails (2, 2, 48000.0, 512); n.prepareToPlay (48000.0, 512);
+              n.setStateInformation (old.getData(), (int) old.getSize());
+              check (n.targetBasis() == ms10::BLufs && std::abs (n.targetValue() + 23.0f) < 0.05f, "an old session (Target -23 LUFS) opens with LUFS -23");
+          } }
+        qset (mid::gain, 0.0f);
         // loud input: peak and true peak lamps
         qset (mid::gain, 0.0f);
         for (int k = 0; k < 400; ++k) { sine (in, 0.99f); out.makeCopyOf (in); q.processBlock (out, midi); }
@@ -113,6 +137,7 @@ int main (int argc, char** argv)
         juce::FileOutputStream os (f); juce::PNGImageFormat png; png.writeImageToStream (img, os);
     }
     std::function<void()> pre;
+    bool sceneHelp = false;
     auto shot = [&] (int mi, int hintsOpen, bool reveal, int level, const juce::String& name)
     {
         p.setLevel (level); p.setMission (mi);
@@ -123,7 +148,7 @@ int main (int argc, char** argv)
         std::unique_ptr<juce::AudioProcessorEditor> ed (p.createEditor());
         ed->setSize (MeterBridgeView::kW, MeterBridgeView::kH);
         juce::Image img;
-        for (int k = 0; k < 3; ++k) { run (p, 0.2); if (auto* pe = dynamic_cast<MeterBridgeEditor*> (ed.get())) pe->getView().tickForSnapshot(); img = ed->createComponentSnapshot (ed->getLocalBounds(), true, 1.0f); }
+        for (int k = 0; k < 3; ++k) { run (p, 0.2); if (auto* pe = dynamic_cast<MeterBridgeEditor*> (ed.get())) { pe->getView().tickForSnapshot(); if (sceneHelp) pe->getView().previewSceneHelp(); } img = ed->createComponentSnapshot (ed->getLocalBounds(), true, 1.0f); }
         juce::File f = dir.getChildFile (name + ".png"); f.deleteFile();
         juce::FileOutputStream os (f); juce::PNGImageFormat png; png.writeImageToStream (img, os);
     };
@@ -135,6 +160,28 @@ int main (int argc, char** argv)
     p.setLiveScore (true);
     shot (9, 0, true, 1, "m33_live_reveal");
     p.setLiveScore (false);
+    pre = [&] { p.setTarget (ms10::BRms, -18.0f); };
+    shot (7, 0, false, 0, "m31_target_rms");
+    pre = [&] { p.setTarget (ms10::BPeak, -6.0f); };
+    shot (10, 0, false, 0, "m34_target_peak");
+    pre = [&] { p.setTarget (ms10::BVu, -2.0f); };
+    shot (0, 0, false, 0, "m11_target_vu");
+    sceneHelp = true; shot (7, 0, false, 0, "start_levels_help"); sceneHelp = false;
+    for (int bi = 0; bi < 4; ++bi)
+    {
+        const int pi = ms10::findPreset (bi, bi == 0 ? -19.5f : bi == 1 ? -18.0f : bi == 2 ? -6.0f : -2.0f);
+        const bool ok = pi >= 0 && juce::String (ms10::targetPresets()[(size_t) pi].name.ja).contains ("MIX START");
+        std::printf ("%s MIX START preset for basis %d\n", ok ? "OK" : "NG", bi); if (! ok) ++fails;
+    }
+    pre = [&] { p.setTarget (ms10::BVu, -2.0f); run (p, 7.0); set (mid::gain, std::round (p.neededGain() * 10.0f) * 0.1f); run (p, 5.0); p.judged = p.currentScore(); p.hasJudged = true; };
+    shot (7, 0, false, 0, "m31_mixstart_vu_judged");
+    pre = [&] { p.setTarget (ms10::BRms, -18.0f); };
+    shot (7, 0, false, 0, "target_mixstart_rms");
+    pre = [&] { run (p, 7.0); set (mid::gain, std::round (p.neededGain() * 10.0f) * 0.1f); run (p, 5.0); p.judged = p.currentScore(); p.hasJudged = true; };
+    shot (8, 0, false, 0, "m32_gain_judged");
+    pre = [&] { run (p, 7.0); set (mid::gain, std::round (p.neededGain() * 10.0f) * 0.1f); run (p, 5.0); p.judged = p.currentScore(); p.hasJudged = true; };
+    shot (10, 0, false, 0, "m34_gain_judged");
+    p.setTarget (ms10::BLufs, -14.0f);
     prefs.setValue ("MSN010.passed", savedPassed); prefs.setValue ("MSN010.hints", savedHints);
     if (savedPassed.isEmpty()) prefs.removeValue ("MSN010.passed");
     if (savedHints.isEmpty()) prefs.removeValue ("MSN010.hints");
