@@ -4,7 +4,7 @@ if(APPLE AND NOT CMAKE_OSX_ARCHITECTURES)
   set(CMAKE_OSX_ARCHITECTURES "arm64;x86_64" CACHE STRING "")
 endif()
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
-project(MeterBridge VERSION 1.1.8)
+project(MeterBridge VERSION 1.1.12)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
@@ -43,6 +43,8 @@ juce_add_plugin(MeterBridge
   IS_SYNTH FALSE
   NEEDS_MIDI_INPUT FALSE
   NEEDS_MIDI_OUTPUT FALSE
+  MICROPHONE_PERMISSION_ENABLED TRUE
+  MICROPHONE_PERMISSION_TEXT "MSN010 uses the audio input to show the level of the sound you play into it."
   AU_MAIN_TYPE kAudioUnitType_Effect
   VST3_CATEGORIES Fx Analyzer
   COPY_PLUGIN_AFTER_BUILD ${MB_COPY})

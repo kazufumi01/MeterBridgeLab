@@ -47,8 +47,8 @@ MeterBridgeView::MeterBridgeView (MeterBridgeProcessor& p) : proc (p)
     judgeBtn.onClick = [this] { judge(); };
     liveBtn.setClickingTogglesState (true);
     liveBtn.onClick = [this] { proc.setLiveScore (liveBtn.getToggleState()); refreshTexts(); };
-    modeMyBtn.onClick = [this] { proc.setMode (jpk::lab::Mode::MyMix); applyMode(); };
-    modeLessonBtn.onClick = [this] { proc.setMode (jpk::lab::Mode::Lessons); applyMode(); };
+    modeMyBtn.onClick = [this] { proc.setMode (jpk::lab::Mode::MyMix); refreshTexts(); };
+    modeLessonBtn.onClick = [this] { proc.setMode (jpk::lab::Mode::Lessons); refreshTexts(); };
     suggestBtn.onClick = [this] { const float g = proc.suggestedGain(); if (std::isfinite (g)) setParam (mid::gain, g); };
     resetBtn.onClick = [this] { proc.requestReset(); for (int c = 0; c < 2; ++c) hPeak[c] = hTP[c] = dPeak[c] = dTP[c] = -200; };
     for (int i = 0; i < 4; ++i)
@@ -774,7 +774,7 @@ void MeterBridgeView::setupHelp()
                      "- Drums: Peak first. At Peak -10 to -6 the VU/RMS may read as low as -24 to -30 and that is normal. Sustained sounds can pass 0 VU even with Peak under -12.\n"
                      "- Decide by ear in the end: look away from the meters.\n\n"
                      "0 VU = -18 dBFS is the JAPRS recommendation for multitrack recording. Some places use -20."));
-    help.attach (suggestBtn, "SUGGEST GAIN", u8 ("直近3秒の平均 VU を 0 VU に合わせるゲインを 0.5 dB 刻みで入れます。"), u8 ("Sets the gain that brings the last 3 s average to 0 VU (0.5 dB steps)."));
+    help.attach (suggestBtn, "SUGGEST GAIN", u8 ("SCENE / TARGET で選んだ指標（LUFS・RMS・PEAK・VU）の直近3秒を目標値に合わせるゲインを 0.5 dB 刻みで入れます。ただし Peak は −6 dBFS を超えないよう上限をかけます（ドラムなど打楽器は Peak が優先）。"), u8 ("Sets the gain that brings the last 3 s of the TARGET basis (LUFS, RMS, PEAK or VU) to its value, in 0.5 dB steps. Peak is capped at -6 dBFS, so drums and other percussive sounds are limited by peak first."));
     const char* rj[3] { "−18 dBFS RMS を 0 VU にします（標準）。", "−14 dBFS RMS を 0 VU にします。", "−20 dBFS RMS を 0 VU にします。" };
     const char* re[3] { "Make -18 dBFS RMS read 0 VU (standard).", "Make -14 dBFS RMS read 0 VU.", "Make -20 dBFS RMS read 0 VU." };
     const char* rt[3] { "VU 0 = -18", "VU 0 = -14", "VU 0 = -20" };
@@ -836,11 +836,20 @@ void MeterBridgeView::paintJudge (juce::Graphics& g)
     const bool j = ja();
     const bool hasBtn = judgeBtn.isVisible();
     auto r = judgeArea.reduced (16, 0).withTrimmedTop (48).withTrimmedBottom (16 + (hasBtn || revealBtn.isVisible() ? dim::btnH + 12 : 0));
-    auto note = [&] (const juce::String& t, juce::Colour c = col::text) { drawLines (g, t, r, sans (14.0f), c, 9, 1.4f); };
+    // a note shares the panel with the ANSWER text: give it the top part only, so the two never draw over each other
+    auto note = [&] (const juce::String& t, juce::Colour c = col::text)
+    {
+        auto area = proc.revealed && m.kind != ms10::Kind::Free ? r.removeFromTop (juce::jmin (r.getHeight() / 2, 96)) : r;
+        g.saveState(); g.reduceClipRegion (area);
+        drawLines (g, t, area, sans (proc.revealed ? 12.0f : 14.0f), c, 9, 1.4f);
+        g.restoreState();
+    };
     if (m.kind == ms10::Kind::Free) { note (m.explain.get (j) + "\n\n" + m.hints[0].get (j) + "\n" + m.hints[1].get (j)); return; }
     auto reveal = [&] (const juce::String& t)
     {
+        g.saveState(); g.reduceClipRegion (r);   // never spill over the buttons below
         drawLines (g, t, r, sans (12.0f), col::sub, 9, 1.4f);
+        g.restoreState();
     };
     if (m.kind == ms10::Kind::Quiz)
     {
@@ -849,8 +858,8 @@ void MeterBridgeView::paintJudge (juce::Graphics& g)
             const bool ok = proc.judged.passed;
             g.setColour (ok ? col::text : col::target); g.setFont (mono (26.0f, true));
             g.drawText (ok ? u8 ("\xe2\x9c\x93 CORRECT") : juce::String ("RETRY"), r.removeFromTop (34), juce::Justification::centredLeft, false);
-            auto body = r.removeFromTop (proc.revealed ? 70 : r.getHeight());
-            drawLines (g, ok ? tr ("解説：", "Why: ") + m.explain.get (j)
+            auto body = r.removeFromTop (proc.revealed ? 0 : r.getHeight());   // with ANSWER open, the answer text below already carries the explanation
+            if (! proc.revealed) drawLines (g, ok ? tr ("解説：", "Why: ") + m.explain.get (j)
                              : tr ("もう一度テスト信号を流して、光っているメーターをよく見ましょう。別の答えを選んで、もう一度 JUDGE。",
                                   "Play the test signal again and watch the highlighted meters. Choose another answer and press JUDGE again."),
                        body, sans (13.0f), col::text, 9, 1.4f);
@@ -905,7 +914,7 @@ void MeterBridgeView::paintJudge (juce::Graphics& g)
     {
         const float need = proc.neededGain();
         reveal (tr ("答え合わせ：素材は ", "Answer: the material came in ") + num (proc.getChallenge().hiddenDb, 1, true) + tr (" dB ずれて入っていました。\n目標に合う INPUT GAIN：", " dB off.\nINPUT GAIN that hits the target: ") + gainText (need)
-                + tr ("\n（素材の音量は場所によって違うので、メーターで最後に確かめます）", "\n(The material varies over time, so confirm on the meter.)"));
+                + (r.getHeight() >= 84 ? tr ("\n（素材の音量は場所によって違うので、メーターで最後に確かめます）", "\n(The material varies over time, so confirm on the meter.)") : juce::String()));
     }
 }
 

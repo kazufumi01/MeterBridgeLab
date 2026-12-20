@@ -10,8 +10,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout MeterBridgeProcessor::layout
     l.add (std::make_unique<AudioParameterChoice> (ParameterID { mid::source, 1 }, "Source", StringArray { "Input", "Demo", "Sample" }, 1));
     l.add (std::make_unique<AudioParameterFloat> (ParameterID { mid::gain, 1 }, "Input Gain", NormalisableRange<float> (-24.0f, 24.0f, 0.1f), 0.0f,
                                                   AudioParameterFloatAttributes().withLabel ("dB")));
-    l.add (std::make_unique<AudioParameterChoice> (ParameterID { mid::tbasis, 1 }, "Target basis", StringArray { "LUFS", "RMS", "PEAK", "VU" }, 0));
-    l.add (std::make_unique<AudioParameterFloat> (ParameterID { mid::tvalue, 1 }, "Target value", NormalisableRange<float> (-36.0f, 3.0f, 0.1f), -14.0f,
+    l.add (std::make_unique<AudioParameterChoice> (ParameterID { mid::tbasis, 1 }, "Target basis", StringArray { "LUFS", "RMS", "PEAK", "VU" }, 1));   // new instances: RMS -18 (MIX START); saved sessions keep their own value
+    l.add (std::make_unique<AudioParameterFloat> (ParameterID { mid::tvalue, 1 }, "Target value", NormalisableRange<float> (-36.0f, 3.0f, 0.1f), -18.0f,
                                                   AudioParameterFloatAttributes().withLabel ("dB")));
     return l;
 }
@@ -129,8 +129,16 @@ void MeterBridgeProcessor::setMode (jpk::lab::Mode m)
 float MeterBridgeProcessor::suggestedGain() const
 {
     const auto pre = preMeter.read();
-    if (! isMyMix() || ! pre.valid || pre.vu < -150.0f) return std::numeric_limits<float>::quiet_NaN();
-    return juce::jlimit (-24.0f, 24.0f, std::round ((kSuggestVu - pre.vu) * 2.0f) * 0.5f);
+    if (! isMyMix() || ! pre.valid || pre.vu < -150.0f || pre.peak < -150.0f) return std::numeric_limits<float>::quiet_NaN();
+    // follow the TARGET basis chosen with SCENE / TARGET (LUFS S, RMS, PEAK, VU)
+    const int b = targetBasis();
+    const float cur = b == ms10::BLufs ? pre.lufsS : b == ms10::BRms ? pre.rms : b == ms10::BPeak ? pre.peak : pre.vu;
+    if (cur < -150.0f) return std::numeric_limits<float>::quiet_NaN();
+    float g = std::round ((targetValue() - cur) * 2.0f) * 0.5f;
+    // never let the peak pass the ceiling (drums / percussive material): round the cap down so it stays below
+    const float cap = std::floor ((kSuggestPeakCeil - pre.peak) * 2.0f) * 0.5f;
+    g = std::min (g, cap);
+    return juce::jlimit (-24.0f, 24.0f, g);
 }
 
 std::vector<jpk::lab::GuideItem> MeterBridgeProcessor::guideItems() const
@@ -145,7 +153,7 @@ std::vector<jpk::lab::GuideItem> MeterBridgeProcessor::guideItems() const
         if (ok) {
             if (r.vu > 3.0f)        { it.lamp = Lamp::Red;    it.reason = T { "平均が +3 VU を超えています。入力が熱すぎます", "Average is above +3 VU: far too hot" }; }
             else if (r.vu > 1.0f)   { it.lamp = Lamp::Yellow; it.reason = T { "平均が +1 VU を超えています。ゲインを下げる余地あり", "Average is above +1 VU: you can lower the gain" }; }
-            else if (r.vu < -3.0f)  { it.lamp = Lamp::Yellow; it.reason = T { "平均が −3 VU 未満です。［ゲインを提案］で 0 VU に合わせられます", "Average is below −3 VU: use Suggest gain to reach 0 VU" }; }
+            else if (r.vu < -3.0f)  { it.lamp = Lamp::Yellow; it.reason = T { "平均が −3 VU 未満です。［SUGGEST］でターゲットに合わせられます（Peak −6 dBFS が上限）", "Average is below −3 VU: use SUGGEST to reach the target (Peak ceiling −6 dBFS)" }; }
             else                    { it.lamp = Lamp::Green; }
         }
         g.push_back (it);

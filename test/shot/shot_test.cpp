@@ -72,15 +72,31 @@ int main (int argc, char** argv)
         check (exact, "0 dB = the DAW input, bit for bit (and no built-in material)");
         // suggested gain: sine at -26 dBFS RMS against VU 0 = -18 dBFS
         for (int k = 0; k < 400; ++k) { sine (in, 0.0708f); out.makeCopyOf (in); q.processBlock (out, midi); }
-        const float sg = q.suggestedGain(); 
+        check (q.targetBasis() == ms10::BRms && std::abs (q.targetValue() + 18.0f) < 0.05f, "TARGET defaults to RMS -18 (MIX START)");
+        q.setTarget (ms10::BVu, -2.0f);
+        for (int k = 0; k < 60; ++k) { sine (in, 0.0708f); out.makeCopyOf (in); q.processBlock (out, midi); }
+        const float sg = q.suggestedGain();
         check (std::isfinite (sg) && sg > 0.0f, "a quiet input gets a positive suggested gain");
         qset (mid::gain, sg);
         for (int k = 0; k < 400; ++k) { sine (in, 0.0708f); out.makeCopyOf (in); q.processBlock (out, midi); }
         check (std::abs (q.yourReading().vu - kSuggestVu) < 0.5f + 0.01f, "after applying the suggestion the average VU is -2 (within 0.5)");
+        {   // drum-like: sparse clicks (peak -10 dBFS, low VU). Suggest must respect Peak <= -6 dBFS whatever the basis
+            qset (mid::gain, 0.0f);
+            auto clicks = [&] (juce::AudioBuffer<float>& b) { b.clear(); for (int i = 0; i < b.getNumSamples(); i += 256) { b.setSample (0, i, 0.316f); b.setSample (1, i, 0.316f); } };
+            q.setTarget (ms10::BVu, -2.0f);
+            for (int k = 0; k < 600; ++k) { clicks (in); out.makeCopyOf (in); q.processBlock (out, midi); }
+            const float sd = q.suggestedGain();
+            check (std::isfinite (sd) && sd <= 4.0f + 0.01f, "percussive input: Suggest gain is capped so Peak stays at or below -6 dBFS (VU basis)");
+            q.setTarget (ms10::BPeak, -6.0f);
+            const float sp = q.suggestedGain();
+            check (std::isfinite (sp) && std::abs (sp - 4.0f) < 0.51f, "PEAK basis: Suggest gain brings Peak to -6 dBFS");
+            q.setTarget (ms10::BVu, -2.0f);
+            qset (mid::gain, sg);
+            for (int k = 0; k < 600; ++k) { sine (in, 0.0708f); out.makeCopyOf (in); q.processBlock (out, midi); }
+        }
         auto gi = q.guideItems();
         check (gi.size() == 4 && gi[0].lamp == jpk::lab::Lamp::Green, "after applying it the average-VU lamp is green");
         // TARGET: default = the old -14 LUFS line; basis / value round trip; an old session (only "Target") carries over
-        check (q.targetBasis() == ms10::BLufs && std::abs (q.targetValue() + 14.0f) < 0.05f, "TARGET defaults to LUFS -14 (as before)");
         q.setTarget (ms10::BPeak, -6.0f);
         check (q.targetBasis() == ms10::BPeak && std::abs (q.targetValue() + 6.0f) < 0.05f, "TARGET can be PEAK -6");
         q.setTarget (ms10::BVu, 9.0f);
@@ -157,6 +173,16 @@ int main (int argc, char** argv)
     shot (1, 1, false, 0, "m12_quiz_judged");
     pre = [&] { run (p, 7.0); set (mid::gain, std::round (p.neededGain() * 10.0f) * 0.1f); run (p, 5.0); p.judged = p.currentScore(); p.hasJudged = true; };
     shot (7, 2, false, 0, "m31_gain_judged");
+    pre = [&] { run (p, 7.0); set (mid::gain, std::round (p.neededGain() * 10.0f) * 0.1f); run (p, 5.0); p.judged = p.currentScore(); p.hasJudged = true; };
+    shot (7, 0, true, 0, "m31_gain_judged_answer");
+    pre = [&] { p.hasJudged = false; p.quizChoice = 1; };
+    shot (1, 0, true, 0, "m12_quiz_unjudged_answer");
+    pre = [&] { p.hasJudged = false; };
+    shot (7, 0, true, 0, "m31_gain_unjudged_answer");
+    pre = [&] { p.quizChoice = 0; jpk::lab::ScoreResult r; r.valid = r.passed = true; r.score = 100; p.judged = r; p.hasJudged = true; };
+    shot (1, 0, true, 0, "m12_quiz_judged_answer");
+    pre = [&] { p.quizChoice = 2; jpk::lab::ScoreResult r; r.valid = true; r.passed = false; p.judged = r; p.hasJudged = true; };
+    shot (1, 0, true, 0, "m12_quiz_retry_answer");
     p.setLiveScore (true);
     shot (9, 0, true, 1, "m33_live_reveal");
     p.setLiveScore (false);
@@ -181,6 +207,23 @@ int main (int argc, char** argv)
     shot (8, 0, false, 0, "m32_gain_judged");
     pre = [&] { run (p, 7.0); set (mid::gain, std::round (p.neededGain() * 10.0f) * 0.1f); run (p, 5.0); p.judged = p.currentScore(); p.hasJudged = true; };
     shot (10, 0, false, 0, "m34_gain_judged");
+    {   // Lesson (quiz, judged, ANSWER open) -> MY MIX by button: nothing of the lesson may stay on screen
+        p.setMode (jpk::lab::Mode::Lessons); p.setMission (1); p.quizChoice = 0; p.revealed = true;
+        jpk::lab::ScoreResult r; r.valid = r.passed = true; r.score = 100; p.judged = r; p.hasJudged = true;
+        std::unique_ptr<juce::AudioProcessorEditor> ed (p.createEditor());
+        ed->setSize (MeterBridgeView::kW, MeterBridgeView::kH);
+        auto* pe = dynamic_cast<MeterBridgeEditor*> (ed.get());
+        pe->getView().tickForSnapshot();
+        const bool before = pe->getView().answerButtonsVisibleForTest();
+        pe->getView().clickModeForTest (true);
+        pe->getView().tickForSnapshot();
+        const bool ok = before && ! pe->getView().answerButtonsVisibleForTest();
+        std::printf ("%s Lesson -> MY MIX hides the answer buttons\n", ok ? "OK" : "NG"); if (! ok) ++fails;
+        juce::Image img = ed->createComponentSnapshot (ed->getLocalBounds(), true, 1.0f);
+        juce::File f = dir.getChildFile ("lesson_to_mymix.png"); f.deleteFile();
+        juce::FileOutputStream os (f); juce::PNGImageFormat png; png.writeImageToStream (img, os);
+        p.revealed = false;
+    }
     p.setTarget (ms10::BLufs, -14.0f);
     prefs.setValue ("MSN010.passed", savedPassed); prefs.setValue ("MSN010.hints", savedHints);
     if (savedPassed.isEmpty()) prefs.removeValue ("MSN010.passed");

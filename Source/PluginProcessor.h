@@ -15,14 +15,16 @@ static const char* vuRef  = "vuref";    // 0: −18, 1: −14, 2: −20 dBFS = 0
 static const char* target = "target";   // 0: −14 LUFS, 1: −16, 2: −23
 static const char* source = "source";   // 0 Input, 1 Demo, 2 Sample
 static const char* gain   = "gain";     // Input Gain, dB
-static const char* tbasis = "tbasis";   // TARGET basis: 0 LUFS (default), 1 RMS, 2 PEAK, 3 VU   (v1.1.5, appended)
-static const char* tvalue = "tvalue";   // TARGET value in the basis unit, dB (default −14 = the old −14 LUFS)
+static const char* tbasis = "tbasis";   // TARGET basis: 0 LUFS, 1 RMS (default since 1.1.10), 2 PEAK, 3 VU   (v1.1.5, appended)
+static const char* tvalue = "tvalue";   // TARGET value in the basis unit, dB (default −18 = RMS −18; sessions from before 1.1.5 carry over their LUFS line)
 }
 
 inline double vuRefDb (int i)  { static const double v[] = { -18.0, -14.0, -20.0 }; return v[juce::jlimit (0, 2, i)]; }
 inline double targetDb (int i) { static const double v[] = { -14.0, -16.0, -23.0 }; return v[juce::jlimit (0, 2, i)]; }
 /** Average VU that "Suggest gain" aims at: the middle of the −3 … +1 VU working range. */
 constexpr float kSuggestVu = -2.0f;
+/** "Suggest gain" never lets the peak go above this (dBFS), whatever the TARGET basis: percussive material is limited by peak, not by VU. */
+constexpr float kSuggestPeakCeil = -6.0f;
 /** Normalisation of Sample material (gated RMS, dBFS): demo level rule = average RMS −18 dBFS or lower, with room for the +1 to +2 dB offset. */
 constexpr float kSampleRmsDb = -21.0f;
 
@@ -151,7 +153,7 @@ public:
     bool isMyMix() const { return modeA.load() == 0; }
     void setMode (jpk::lab::Mode m);                 // Lessons keep your Input Gain / VU reference and give them back
     std::vector<jpk::lab::GuideItem> guideItems() const;   // from the 3 s scoring meter (message thread)
-    float suggestedGain() const;                     // Input Gain that puts the average VU at kSuggestVu (0.5 dB steps), or NaN
+    float suggestedGain() const;                     // Input Gain that brings the TARGET basis to its value, capped so Peak <= kSuggestPeakCeil (0.5 dB steps), or NaN
 
     // ---- TARGET line (display aid): basis (LUFS / RMS / PEAK / VU) and value
     int targetBasis() const { return (int) apvts.getRawParameterValue (mid::tbasis)->load(); }

@@ -87,6 +87,8 @@ public:
     void mouseExit (const juce::MouseEvent&) override;
     void mouseDown (const juce::MouseEvent&) override;
     void tickForSnapshot() { proc.pumpForSnapshot(); timerCallback(); }
+    void clickModeForTest (bool myMix) { (myMix ? modeMyBtn : modeLessonBtn).onClick(); }
+    bool answerButtonsVisibleForTest() const { return optBtns[0].isVisible() || optBtns[1].isVisible() || optBtns[2].isVisible(); }
     void previewSceneHelp() { help.previewFor (sceneBtn); }   // for screenshots
     void previewHelp (int i) { juce::Component* t[] { &refBtns[0], &judgeBtn, gainKnob.get(), &stopBtn }; help.previewFor (*t[juce::jlimit (0, 3, i)]); }   // screenshots
 
